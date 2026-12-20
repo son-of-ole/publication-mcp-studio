@@ -1,0 +1,30 @@
+{
+  "name": "publication-reader-web-examples",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build:vite": "vite build vite --base /explore/",
+    "start:express": "node express.mjs",
+    "build:next": "publication-reader-assets next/public && next build next --webpack",
+    "start:next": "next start next --hostname 127.0.0.1",
+    "build:astro": "publication-reader-assets astro/public && astro build --root astro",
+    "start:astro": "node astro/dist/server/entry.mjs",
+    "build": "npm run build:vite && npm run build:next && npm run build:astro"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.1",
+    "@publication-mcp-studio/client": "file:../../packages/publication-client",
+    "@publication-mcp-studio/react": "file:../../packages/publication-react",
+    "@publication-mcp-studio/reader": "file:../../packages/publication-reader",
+    "astro": "7.5.2",
+    "express": "5.3.0",
+    "next": "16.5.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "vite": "8.4.4"
+  }
+}

@@ -19,7 +19,8 @@
     "verify:performance": "node scripts/verify-reader-performance.mjs",
     "verify:expo": "node scripts/verify-expo.mjs",
     "verify:database": "node scripts/verify-database.mjs",
-    "verify:recovery": "node scripts/verify-recovery.mjs"
+    "verify:recovery": "node scripts/verify-recovery.mjs",
+    "verify:hosts": "node scripts/verify-hosts.mjs"
   },
   "private": true,
   "devDependencies": {

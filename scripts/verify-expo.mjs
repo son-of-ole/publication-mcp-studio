@@ -1,67 +1,24 @@
 import assert from 'node:assert/strict'
-import { spawn, execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, cp, readFile, writeFile, readdir, rm } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
+import { exampleEnv, port, prepareExample } from './lib/packed-example.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readerFixture, story } from './lib/reader-fixture.mjs'
 import { exerciseExpoWorker } from './lib/expo-worker.mjs'
 import { exerciseReader, openBrowser } from './verify-reader-browser.mjs'
 
-const root = fileURLToPath(new URL('../', import.meta.url))
 const project = await mkdtemp(join(tmpdir(), 'publication-expo-consumer-'))
-const template = join(root, 'examples/expo')
-const env = { ...process.env, EXPO_NO_TELEMETRY: '1', CI: '1' }
-for (const key of Object.keys(env))
-  if (key.startsWith('PUBLICATION_') || key.startsWith('EXPO_PUBLIC_')) delete env[key]
-const run = async (cmd, args, cwd = project) => {
-  try {
-    const { stdout } = await promisify(execFile)(cmd, args, {
-      cwd,
-      env,
-      timeout: 240_000,
-      maxBuffer: 10 * 1024 * 1024,
-    })
-    return stdout
-  } catch (error) {
-    throw new Error(String(error.stdout || '') + '\n' + String(error.stderr || error))
-  }
-}
-const port = async () => {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const number = server.address().port
-  server.close()
-  await once(server, 'close')
-  return number
-}
+const env = exampleEnv()
 let fixture, server, browser
 try {
-  for (const part of ['app.json', 'tsconfig.json', '.npmrc', 'package.json', 'package-lock.json', 'src'])
-    await cp(join(template, part), join(project, part), { recursive: true })
-  const pkg = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))
-  const lock = JSON.parse(await readFile(join(project, 'package-lock.json'), 'utf8'))
-  for (const sdk of ['client', 'react', 'reader']) {
-    const name = '@publication-mcp-studio/' + sdk
-    await run('pnpm', ['pack', '--pack-destination', project], join(root, 'packages/publication-' + sdk))
-    const file = (await readdir(project)).find((s) => s.endsWith('.tgz') && s.includes('-' + sdk + '-'))
-    assert.ok(file, 'Missing tarball for ' + name)
-    const spec = 'file:' + file
-    pkg.dependencies[name] = spec
-    lock.packages[''].dependencies[name] = spec
-    lock.packages['node_modules/' + name].resolved = spec
-  }
-  await writeFile(join(project, 'package.json'), JSON.stringify(pkg))
-  await writeFile(join(project, 'package-lock.json'), JSON.stringify(lock))
+  console.log('Installing Expo in a clean directory with the packed client, React and reader SDKs')
+  const run = await prepareExample(project, 'expo', ['app.json', 'tsconfig.json', 'src'], env)
   const webPort = await port()
   const origin = 'http://127.0.0.1:' + webPort
   env.EXPO_PUBLIC_PUBLICATION_ORIGIN = origin
-  console.log('Installing Expo in a clean directory with the packed client, React and reader SDKs')
-  await run('npm', ['ci', '--no-audit', '--no-fund'])
   await run('npm', ['run', 'typecheck'])
   const output = await run('npm', ['run', 'export', '--', '--max-workers', '3'])
   assert.match(output, /Exported: dist/)
