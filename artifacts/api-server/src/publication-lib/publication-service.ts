@@ -6,7 +6,7 @@ import {
 } from './publications.js'
 import { getPublicationPlatform } from './publication-platform.js'
 import {
-  publicationEvent, publicationDocumentForWrite, slugifyPublicationTitle, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
+  publicArticle, publicationMetadataForWrite, publicationEvent, publicationDocumentForWrite, slugifyPublicationTitle, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
   publishInitialArticle, requireDraftMutation, requirePublishable, publicationCursor, assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
 import type {
   PublicationArticleRecord,
@@ -107,6 +107,7 @@ export type PublicationListOptions = {
   offset?: number
   cursor?: string
   includeContent?: boolean
+  publicOnly?: boolean
 }
 
 const PUBLICATION_API_HEADER = 'x-publication-token'
@@ -295,7 +296,7 @@ export async function listPublicationArticles(options: PublicationListOptions = 
 
   return {
     articles: articles.map((article) =>
-      serializePublicationArticle(article as PublicationArticleRecord, {
+      serializePublicationArticle(options.publicOnly ? publicArticle(article) : article, {
         includeContent: options.includeContent,
       })
     ),
@@ -306,10 +307,10 @@ export async function listPublicationArticles(options: PublicationListOptions = 
   }
 }
 
-export async function getPublicationArticle(identifier: string, includeContent = true) {
+export async function getPublicationArticle(identifier: string, includeContent = true, publicOnly = false) {
   const article = await findPublicationArticle(identifier)
 
-  return serializePublicationArticle(article, { includeContent })
+  return serializePublicationArticle(publicOnly ? publicArticle(article) : article, { includeContent })
 }
 
 export async function createPublicationArticle(input: PublicationArticleMutationInput, actor?: PublicationAuthContext) {
@@ -321,7 +322,7 @@ export async function createPublicationArticle(input: PublicationArticleMutation
     id: crypto.randomUUID(),
     ...document,
     slug,
-    metadata: {},
+    metadata: publicationMetadataForWrite({ ...input.metadata }),
     status: input.status ?? 'draft',
     createdAt: now,
     updatedAt: now,
@@ -347,6 +348,7 @@ export async function updatePublicationArticle(
   const payload: PublicationArticleRecord = {
     ...existingArticle,
     ...document,
+    metadata: publicationMetadataForWrite({ ...existingArticle.metadata, ...input.metadata }, existingArticle),
     slug: normalizeRequestedSlug(input.slug, document.title, existingArticle.slug),
     status: input.status ?? existingArticle.status,
     updatedAt: new Date().toISOString(),

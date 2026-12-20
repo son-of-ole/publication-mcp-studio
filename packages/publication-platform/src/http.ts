@@ -450,7 +450,7 @@ function stripBasePath(pathname: string, basePath: string) {
 }
 
 function parseStatus(status: string | null) {
-  return status === 'draft' || status === 'published' || status === 'all' ? status : 'all'
+  return status === 'draft' || status === 'published' || status === 'all' ? status : 'published'
 }
 
 function parseLimit(limit: string | null) {

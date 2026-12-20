@@ -9,6 +9,7 @@ import {
   issuePublicationToken,
   createLocalPublicationPlatform,
   createPublicationFetchHandler,
+  createPublishedPublicationFetchHandler,
   runPublicationMcpStdio,
   publicationCard,
   parseArticleFrontmatter,
@@ -62,6 +63,20 @@ for (const host of ['reference', 'portable'])
       transport = fetch
     }
     const client = createPublicationClient({ origin, token, fetch: transport })
+    await t.test('health, full and compact reads and deletion return the advertised SDK shapes', async () => {
+      assert.equal((await client.health()).ok, true)
+      const { article } = await client.createArticle({
+        title: 'Short-lived draft',
+        slug: 'temporary-draft',
+        body: 'For review.',
+      })
+      assert.match((await client.getArticle(article.id)).article.contentMarkdown!, /For review/)
+      assert.equal((await client.getArticle(article.id, false)).article.contentMarkdown, undefined)
+      const { deleted, article: removed } = await client.deleteArticle(article.id)
+      assert.equal(deleted, true)
+      assert.equal(removed.id, article.id)
+      await assert.rejects(client.getArticle(article.id), { status: 404 })
+    })
     await t.test(
       'review links, decisions, scheduling, cancellation, review history and the MCP tools agree',
       async () => {
@@ -79,7 +94,7 @@ for (const host of ['reference', 'portable'])
         for (const payload of [
           await client.getArticle(draft.id),
           await client.preparePublication(draft.id),
-          await client.listArticles({ includeContent: true }),
+          await client.listArticles({ status: 'all', includeContent: true }),
           await client.listArticleVersions(draft.id),
           await client.callTool('list_article_versions', { identifier: draft.id, includeContent: true }),
         ]) {
@@ -262,6 +277,7 @@ for (const host of ['reference', 'portable'])
           body: 'First paragraph.',
           metadata: {
             authors: ['Lee, Alex', 'Sam “J” Fox'],
+            privateNote: 'For the editorial desk',
             abstract: 'Quoted: "one"\nNext line',
             tags: ['Water'],
             publicationLabel: 'Science',
@@ -283,6 +299,13 @@ for (const host of ['reference', 'portable'])
         await client.updateArticle(id, { contentMarkdown: raw })
         const saved = (await client.getArticle(id)).article
         assert.equal(saved.title, 'Source title')
+        assert.equal(saved.metadata.privateNote, 'For the editorial desk')
+        assert.doesNotMatch(saved.contentMarkdown!, /For the editorial desk/)
+        assert.equal((await client.listArticles({ search: 'Source title' })).total, 0)
+        const privateIndex = await client.callTool<any>('list_articles', { search: 'Source title' })
+        assert.equal(privateIndex.result.structuredContent.total, 1)
+        const summary = await client.callTool<any>('get_article', { identifier: id, includeContent: false })
+        assert.equal(summary.result.structuredContent.article.contentMarkdown, undefined)
         assert.deepEqual(saved.tags, [])
         assert.equal(saved.category, null)
         assert.deepEqual(parseArticleFrontmatter(saved.contentMarkdown!).frontmatter.authors, [
@@ -294,7 +317,12 @@ for (const host of ['reference', 'portable'])
       },
     )
     await t.test('blank revisions and stale reviews never replace reviewed work', async () => {
-      const input = { title: 'Reviewed', slug: 'reviewed', body: ' ' }
+      const input = {
+        title: 'Reviewed',
+        slug: 'reviewed',
+        body: ' ',
+        metadata: { privateNote: 'Desk note 2026' },
+      }
       await assert.rejects(client.createArticle({ ...input, status: 'published' }), {
         code: 'review_required',
       })
@@ -316,6 +344,21 @@ for (const host of ['reference', 'portable'])
         expectedDigest: check.digest,
       })
       assert.equal(sent.result.structuredContent.article.status, 'published')
+      assert.equal((await client.getArticle(id)).article.metadata.privateNote, 'Desk note 2026')
+      const feed = createPublishedPublicationFetchHandler(platform.publicationStore)
+      for (const path of ['/articles', '/articles/reviewed']) {
+        const result = await feed(new Request('http://feed.example' + path))
+        assert.equal(result.status, 200)
+        assert.doesNotMatch(await result.text(), /Desk note 2026/)
+      }
+      if (host === 'reference') {
+        const guest = createPublicationClient({ origin })
+        assert.doesNotMatch(JSON.stringify(await guest.getArticle(id)), /Desk note 2026/)
+        assert.doesNotMatch(
+          JSON.stringify(await guest.listArticles({ includeContent: true })),
+          /Desk note 2026/,
+        )
+      }
       const rev = (await client.createRevision(id)).article
       await client.updateArticle(rev.id, { contentMarkdown: '---\ntitle: "Only a title"\n---\n\n ' })
       const empty = await client.preparePublication(rev.id)

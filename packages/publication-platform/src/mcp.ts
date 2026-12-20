@@ -101,7 +101,7 @@ const tools: Record<
   get_article: {
     scope: 'articles:read',
     description: 'Read an engine article.',
-    properties: { identifier: { type: 'string' } },
+    properties: { identifier: { type: 'string' }, includeContent: { type: 'boolean' } },
     required: ['identifier'],
   },
   create_article: {
@@ -304,7 +304,7 @@ export async function executePublicationMcp(
         body = name === 'verify_document' ? { ...args, presetId: undefined } : args
       }
     } else if (name === 'list_articles') {
-      const query = new URLSearchParams()
+      const query = new URLSearchParams({ status: 'all' })
       for (const key of [
         'status',
         'limit',
@@ -323,6 +323,7 @@ export async function executePublicationMcp(
       body = args
     } else {
       route += '/' + encodeURIComponent(identifier)
+      if (name === 'get_article' && args.includeContent === false) route += '?includeContent=false'
       if (name === 'restore_article_version') {
         route += '/versions/' + encodeURIComponent(String(args.versionId)) + '/restore'
         method = 'POST'

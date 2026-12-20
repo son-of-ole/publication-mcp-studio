@@ -369,6 +369,7 @@ router.get('/publications/articles', async (req, res) => {
 
     const result = await listPublicationArticles({
       status: isPublicRequest ? 'published' : requestedStatus,
+      publicOnly: isPublicRequest,
       search: q.search,
       category: q.category,
       tags,
@@ -419,7 +420,7 @@ router.get('/publications/articles/:identifier', async (req, res) => {
     const { recordPublicationAuditEvent } = await getPublicationAudit()
 
     const includeContent = req.query.includeContent !== 'false'
-    const article = await getPublicationArticle(req.params.identifier, includeContent)
+    const article = await getPublicationArticle(req.params.identifier, includeContent, !hasPublicationApiCredentials(req))
 
     if (hasPublicationApiCredentials(req)) {
       const auth = await assertPublicationApiAuth(req, ['articles:read'])
@@ -465,14 +466,14 @@ router.delete('/publications/articles/:identifier', async (req, res) => {
     const { assertPublicationApiAuth, deletePublicationArticle } = await getPublicationService()
     const { recordPublicationAuditEvent } = await getPublicationAudit()
     const auth = await assertPublicationApiAuth(req, ['articles:delete'])
-    await deletePublicationArticle(req.params.identifier, auth)
+    const result = await deletePublicationArticle(req.params.identifier, auth)
 
     await recordPublicationAuditEvent({
       action: 'articles.delete', auth,
       route: '/api/publications/articles/:identifier', method: 'DELETE',
     })
 
-    res.json({ ok: true })
+    res.json({ ok: true, ...result })
   } catch (error) {
     handleError(res, error)
   }
