@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readerFixture, story } from './lib/reader-fixture.mjs'
+import { exerciseExpoWorker } from './lib/expo-worker.mjs'
 import { exerciseReader, openBrowser } from './verify-reader-browser.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -83,6 +84,7 @@ try {
   }
   const records = Array.from({ length: 15 }, (_, i) => story(i))
   fixture = await readerFixture({ records })
+  await exerciseExpoWorker(project, fixture)
   server = spawn(process.execPath, ['node_modules/expo/bin/cli', 'serve', '--port', String(webPort)], {
     cwd: project,
     env: { ...env, PUBLICATION_SITE_URL: origin, PUBLICATION_PUBLISHED_ORIGIN: fixture.publishedOrigin },
