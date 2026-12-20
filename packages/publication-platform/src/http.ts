@@ -1,3 +1,7 @@
+import { publicationApiPayload } from './responses'
+import { listPublicationVerifiers, listPublicationPresets } from './publication-verifiers'
+import { verifyPublicationDocument } from './verification'
+import { publicationVersions, restorePublicationVersion } from './versioning'
 import { handleReviewRequest } from './review-http'
 import type { EditorialOptions } from './editorial'
 import { parsePublicationTags, publicationCursor } from './pagination'
@@ -65,7 +69,12 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
       }
 
       if ((routePath === '/health' || routePath === '/mcp/health') && request.method === 'GET') {
-        return json({ ok: true, adapter: options.platform.kind })
+        return json({
+          ok: true,
+          adapter: options.platform.kind,
+          server: 'publication-mcp-studio',
+          protocolVersion: '2025-03-26',
+        })
       }
 
       if (routePath === '/admin' && request.method === 'GET') {
@@ -91,6 +100,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         const tokenRecord = await options.platform.tokenStore.createTokenRecord({
           label: `Admin token for ${user.email ?? 'admin'}`,
           scopes: [...PUBLICATION_TOKEN_SCOPES],
+          profileEnabledSkillIds: ['seo', 'scientific'],
           issuedAt: new Date().toISOString(),
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         })
@@ -106,6 +116,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         return json(
           {
             user,
+            tokenRecord,
             token: issuePublicationToken({
               tokenId: tokenRecord.id,
               label: tokenRecord.label,
@@ -121,7 +132,13 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
 
       if (routePath === '/tokens' && request.method === 'GET') {
         await authenticate(request, ['tokens:read'])
-        return json({ tokens: await options.platform.tokenStore.listTokenRecords() })
+        const restBaseUrl = url.origin + basePath
+        return json({
+          restBaseUrl,
+          mcpEndpoint: restBaseUrl + '/mcp',
+          availableScopes: PUBLICATION_TOKEN_SCOPES,
+          tokens: await options.platform.tokenStore.listTokenRecords(),
+        })
       }
 
       const tokenRevokeMatch = /^\/tokens\/([^/]+)\/revoke$/.exec(routePath)
@@ -232,6 +249,30 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         })
       }
 
+      if (routePath === '/verify' && ['GET', 'POST'].includes(request.method)) {
+        const actor = await authenticate(request, ['articles:read'])
+        if (request.method === 'GET')
+          return json({ verifiers: listPublicationVerifiers(actor), presets: listPublicationPresets(actor) })
+        return json(
+          await verifyPublicationDocument(options.platform.publicationStore, await readJson(request), actor),
+        )
+      }
+      const versions = /^\/articles\/([^/]+)\/versions(?:\/([^/]+)\/restore)?$/.exec(routePath)
+      if (versions && request.method === 'GET' && !versions[2]) {
+        await authenticate(request, ['articles:read'])
+        return json(await publicationVersions(options.platform, decodeURIComponent(versions[1])))
+      }
+      if (versions && request.method === 'POST' && versions[2]) {
+        const actor = await authenticate(request, ['articles:write'])
+        return json(
+          await restorePublicationVersion(
+            options.platform,
+            decodeURIComponent(versions[1]),
+            decodeURIComponent(versions[2]),
+            actor,
+          ),
+        )
+      }
       const articleMatch = /^\/articles\/([^/]+)$/.exec(routePath)
       if (articleMatch && request.method === 'GET') {
         await authenticate(request, ['articles:read'])
@@ -479,7 +520,7 @@ async function readIncomingBody(req: IncomingMessage) {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
+  return new Response(JSON.stringify(publicationApiPayload(body)), {
     status,
     headers: {
       'content-type': 'application/json',

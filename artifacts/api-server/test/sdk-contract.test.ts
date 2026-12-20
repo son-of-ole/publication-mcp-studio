@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Readable, Writable } from 'node:stream'
 import {
+  issuePublicationToken,
   createLocalPublicationPlatform,
   createPublicationFetchHandler,
   runPublicationMcpStdio,
@@ -24,6 +25,7 @@ for (const host of ['reference', 'portable'])
     const handler = createPublicationFetchHandler({
       platform,
       staticTokens: [token],
+      tokenSecrets: ['test-only-secret'],
       basePath: '/api/publications',
       requireReview: true,
     })
@@ -74,6 +76,15 @@ for (const host of ['reference', 'portable'])
         assert.ok(guidance?.warnings.some((w) => w.code === 'unpublished_link'))
         const { reviewUrl, review } = await client.requestReview(draft.id, digest, { canDecide: true })
         assert.equal(review.status, 'pending')
+        for (const payload of [
+          await client.getArticle(draft.id),
+          await client.preparePublication(draft.id),
+          await client.listArticles({ includeContent: true }),
+          await client.listArticleVersions(draft.id),
+          await client.callTool('list_article_versions', { identifier: draft.id, includeContent: true }),
+        ]) {
+          assert.doesNotMatch(JSON.stringify(payload), /keyHash|publicationReview|publicationHistory/)
+        }
         assert.ok(reviewUrl.startsWith(origin + '/api/publications/review#'))
         const key = reviewUrl.split('.').pop()!
         const access = (action: string, body: Record<string, string> = {}) =>
@@ -143,6 +154,73 @@ for (const host of ['reference', 'portable'])
         assert.equal((await client.getReview(revision.id)).review?.status, 'outdated')
       },
     )
+    await t.test('version restore, verification and governed workflows have the same contract', async () => {
+      const { article } = await client.createArticle({
+        title: 'Early notes',
+        slug: 'history',
+        body: 'Aggregate survey',
+        tags: ['Old'],
+        category: 'Survey',
+      })
+      const initial = (await client.listArticleVersions(article.id)).versions[0]
+      assert.equal(initial.sourceAction, 'create')
+      await client.updateArticle(article.id, { body: 'Different notes', tags: [], category: null })
+      const { digest } = await client.preparePublication(article.id)
+      await client.requestReview(article.id, digest)
+      await client.decideReview(article.id, digest, 'approved')
+      const restored = await client.restoreArticleVersion(article.id, initial.id)
+      assert.equal(restored.article.status, 'draft')
+      assert.deepEqual(restored.article.tags, ['Old'])
+      assert.equal(restored.article.category, 'Survey')
+      assert.equal(restored.restoredFromVersion.id, initial.id)
+      assert.equal((await client.getReview(article.id)).review?.status, 'outdated')
+      const { callTool } = client
+      const history = await callTool<any>('list_article_versions', { identifier: article.id })
+      assert.equal(history.result.structuredContent.versions[0].sourceAction, 'restore')
+      assert.doesNotMatch(JSON.stringify(history), /contentMarkdown|Aggregate survey/)
+      const page = (
+        await callTool<any>('list_article_versions', {
+          identifier: article.id,
+          includeContent: true,
+          limit: 1,
+          offset: 1,
+        })
+      ).result.structuredContent
+      assert.equal(page.versions.length, 1)
+      assert.equal(page.nextOffset, 2)
+      assert.match(page.versions[0].contentMarkdown, /Different notes/)
+      const issuedAt = new Date().toISOString(),
+        expiresAt = new Date(Date.now() + 3600000).toISOString()
+      const inventory = await platform.tokenStore.createTokenRecord({
+        label: 'Copy editor',
+        profileEnabledSkillIds: ['seo'],
+        scopes: ['articles:read', 'mcp:connect'],
+        issuedAt,
+        expiresAt,
+      })
+      const issued = issuePublicationToken({
+        ...inventory,
+        tokenId: inventory.id,
+        secret: 'test-only-secret',
+      })
+      const checking = createPublicationClient({ origin, fetch: transport, token: issued.token })
+      const available = await checking.listVerifiers()
+      assert.ok(available.verifiers.some((v) => v.id === 'seo'))
+      assert.ok(!available.verifiers.some((v) => v.id === 'journal_structure'))
+      const checked = await checking.verifyDocument({ identifier: article.id, verifierId: 'seo' })
+      assert.equal(checked.result?.verifierId, 'seo')
+      assert.match(checked.ir.markdown, /Aggregate survey/)
+      const group = await checking.verifyDocument({ identifier: article.id, presetId: 'seo_pass' })
+      assert.equal(group.preset?.presetId, 'seo_pass')
+      await assert.rejects(
+        checking.verifyDocument({ identifier: article.id, verifierId: 'journal_structure' }),
+        { status: 403 },
+      )
+      const skills: any = await checking.listSkills()
+      assert.ok(skills.result.structuredContent.skills.some((skill: { id: string }) => skill.id === 'seo'))
+      const run: any = await checking.runSkillWorkflow('seo_review_workflow', { identifier: article.id })
+      assert.equal(run.result.structuredContent.workflow.workflowId, 'seo_review_workflow')
+    })
     await t.test('saved fields, repeated tag filters, summaries and explicit clears agree', async () => {
       const input = {
         title: 'Science',

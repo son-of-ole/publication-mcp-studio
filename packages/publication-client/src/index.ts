@@ -116,6 +116,39 @@ export type PublicationArticleMutationInput<
   customFrontmatter?: Record<string, unknown>
 }
 
+export type PublicationArticleVersion = Pick<
+  PublicationArticleResponse,
+  'title' | 'slug' | 'status' | 'createdAt'
+> & {
+  id: string
+  articleId: string
+  versionNumber: number
+  contentMarkdown: string
+  sourceAction: string
+  actorLabel: string | null
+  actorType: string | null
+  metadata: Record<string, unknown> | null
+}
+export type PublicationVerificationResult = {
+  verifierId: string
+  label: string
+  status: 'pass' | 'warn' | 'fail' | 'unavailable'
+  summary: string
+  findings: { severity: 'info' | 'warn' | 'error'; message: string; line?: number; code?: string }[]
+  data?: Record<string, unknown>
+}
+export type PublicationPresetResult = Pick<PublicationVerificationResult, 'label' | 'status' | 'summary'> & {
+  presetId: string
+  results: PublicationVerificationResult[]
+}
+type CheckDescription = { id: string; label: string; description: string; skillId: string | null }
+export type PublicationVerificationResponse = {
+  ir: { markdown: string; stats: Record<string, number>; [name: string]: unknown }
+} & (
+  | { result: PublicationVerificationResult; preset?: never }
+  | { preset: PublicationPresetResult; result?: never }
+)
+
 export type PublicationVerifyInput = {
   identifier?: string
   markdown?: string
@@ -334,7 +367,7 @@ export function createPublicationClient<
     })
   }
 
-  return {
+  const client = {
     baseUrl: endpoint.baseUrl,
     origin: endpoint.origin,
     pathPrefix: endpoint.pathPrefix,
@@ -552,7 +585,7 @@ export function createPublicationClient<
     },
 
     listTokens(init: { signal?: AbortSignal } = {}) {
-      return this.getAccessInfo(init)
+      return client.getAccessInfo(init)
     },
 
     revokeToken(tokenId: string, init: { signal?: AbortSignal } = {}) {
@@ -645,8 +678,29 @@ export function createPublicationClient<
       )
     },
 
+    listArticleVersions(identifier: string, init: { signal?: AbortSignal } = {}) {
+      return request<{
+        article: PublicationArticleResponse<TMetadata>
+        versions: PublicationArticleVersion[]
+      }>(`/articles/${encodeURIComponent(identifier)}/versions`, { signal: init.signal })
+    },
+    restoreArticleVersion(identifier: string, versionId: string, init: { signal?: AbortSignal } = {}) {
+      return request<{
+        article: PublicationArticleResponse<TMetadata>
+        restoredFromVersion: PublicationArticleVersion
+      }>(`/articles/${encodeURIComponent(identifier)}/versions/${encodeURIComponent(versionId)}/restore`, {
+        method: 'POST',
+        signal: init.signal,
+      })
+    },
+    listVerifiers(init: { signal?: AbortSignal } = {}) {
+      return request<{
+        verifiers: CheckDescription[]
+        presets: (CheckDescription & { verifierIds: string[] })[]
+      }>('/verify', { signal: init.signal })
+    },
     verifyDocument(input: PublicationVerifyInput, init: { signal?: AbortSignal } = {}) {
-      return request<{ result: unknown; ir?: unknown }>('/verify', {
+      return request<PublicationVerificationResponse>('/verify', {
         method: 'POST',
         body: JSON.stringify(input),
         signal: init.signal,
@@ -667,7 +721,7 @@ export function createPublicationClient<
     },
 
     listTools(init: { signal?: AbortSignal } = {}) {
-      return this.mcpRequest<{ result: { tools: Array<{ name: string; inputSchema?: unknown }> } }>(
+      return client.mcpRequest<{ result: { tools: Array<{ name: string; inputSchema?: unknown }> } }>(
         {
           id: 'tools-list',
           method: 'tools/list',
@@ -681,7 +735,7 @@ export function createPublicationClient<
       args: Record<string, unknown> = {},
       init: { signal?: AbortSignal } = {},
     ) {
-      return this.mcpRequest<T>(
+      return client.mcpRequest<T>(
         {
           id: `call-${name}`,
           method: 'tools/call',
@@ -695,7 +749,7 @@ export function createPublicationClient<
     },
 
     listSkills(init: { signal?: AbortSignal } = {}) {
-      return this.callTool('list_skills', {}, init)
+      return client.callTool('list_skills', {}, init)
     },
 
     runSkillWorkflow(
@@ -703,9 +757,10 @@ export function createPublicationClient<
       input: Omit<PublicationVerifyInput, 'verifierId' | 'presetId'> = {},
       init: { signal?: AbortSignal } = {},
     ) {
-      return this.callTool('run_skill_workflow', { workflowId, ...input }, init)
+      return client.callTool('run_skill_workflow', { workflowId, ...input }, init)
     },
   }
+  return client
 }
 
 type PublicationResolvedEndpoint = {

@@ -67,11 +67,6 @@ async function getPublicationVerifiers() {
   return mod
 }
 
-async function getPublicationDocumentIR() {
-  const mod = await import('../publication-lib/publication-document-ir.js')
-  return mod
-}
-
 async function getPublicationAgent() {
   const mod = await import('../publication-lib/publication-agent.js')
   return mod
@@ -851,31 +846,11 @@ router.all('/publications/verify', async (req, res) => {
       return res.json({ verifiers: listPublicationVerifiers(auth), presets: listPublicationPresets(auth) })
     }
     if (req.method === 'POST') {
-      const { assertPublicationApiAuth, getPublicationArticle } = await getPublicationService()
-      const { verifyPublicationMarkdown, runPublicationPreset, listPublicationVerifiers, listPublicationPresets } = await getPublicationVerifiers()
-      const { buildPublicationDocumentIR } = await getPublicationDocumentIR()
+      const { assertPublicationApiAuth } = await getPublicationService()
       const { recordPublicationAuditEvent } = await getPublicationAudit()
-      const { PublicationApiError } = await getPublicationErrors()
-
+      const { getPublicationPlatform,verifyPublicationDocument }=await import('../publication-lib/publication-platform.js')
       const auth = await assertPublicationApiAuth(req, ['articles:read'])
-      const body = req.body || {}
-      let markdown = ''
-      if (typeof body.markdown === 'string' && body.markdown.trim()) {
-        markdown = body.markdown
-      } else if (typeof body.identifier === 'string') {
-        const article = await getPublicationArticle(body.identifier, true)
-        if (!article.contentMarkdown) throw new PublicationApiError(404, 'article_markdown_missing', 'No markdown found')
-        markdown = article.contentMarkdown
-      } else {
-        throw new PublicationApiError(400, 'markdown_missing', 'Provide markdown or identifier')
-      }
-
-      const fallbackTitle = typeof body.fallbackTitle === 'string' ? body.fallbackTitle : ''
-      const response = typeof body.presetId === 'string' && body.presetId.trim()
-        ? { preset: await runPublicationPreset(markdown, body.presetId.trim(), fallbackTitle, auth), ir: buildPublicationDocumentIR(markdown, fallbackTitle) }
-        : typeof body.verifierId === 'string' && body.verifierId.trim()
-          ? { result: await verifyPublicationMarkdown(markdown, body.verifierId.trim(), fallbackTitle, auth), ir: buildPublicationDocumentIR(markdown, fallbackTitle) }
-          : (() => { throw new PublicationApiError(400, 'verification_target_missing', 'Provide verifierId or presetId') })()
+      const response=await verifyPublicationDocument(getPublicationPlatform().publicationStore,req.body||{},auth)
 
       await recordPublicationAuditEvent({ action: 'articles.read', auth, route: '/api/publications/verify', method: 'POST' })
       return res.json(response)

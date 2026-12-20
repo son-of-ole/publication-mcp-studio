@@ -1,10 +1,21 @@
+import { publicationToolResult } from './responses'
+import { publicationVersionPage } from './versioning'
 import { editorialAction, editorialScope, EDITORIAL_TOOLS, type EditorialOptions } from './editorial'
+import { buildPublicationDocumentIR } from './publication-document-ir'
+import {
+  getPublicationSkill,
+  listPublicationSkills,
+  listEnabledPublicationSkills,
+} from './publication-skills'
+import { runPublicationSkillWorkflow, resolvePublicationMarkdown } from './verification'
 import { PublicationApiError } from './errors'
 import { createPublicationRevision, preparePublication, publishPublicationRevision } from './lifecycle'
 import type { PublicationPlatform, PublicationAuthContext } from './types'
 import type { PublicationTokenScope } from './token-scopes'
 import { PUBLICATION_ASSET_TOOLS, publicationAssetToolScope } from './assets'
 
+const text = { type: 'string' }
+const source = { identifier: text, markdown: text, fallbackTitle: text }
 const tools: Record<
   string,
   {
@@ -14,6 +25,64 @@ const tools: Record<
     required?: string[]
   }
 > = {
+  list_article_versions: {
+    scope: 'articles:read',
+    description:
+      'List saved version summaries by newest first. Use includeContent with a small limit to read full snapshots.',
+    properties: {
+      identifier: text,
+      includeContent: { type: 'boolean' },
+      limit: { type: 'integer', minimum: 1, maximum: 100 },
+      offset: { type: 'integer', minimum: 0 },
+    },
+    required: ['identifier'],
+  },
+  restore_article_version: {
+    scope: 'articles:write',
+    description: 'Restore a saved version into a draft and invalidate prior approval.',
+    properties: { identifier: text, versionId: text },
+    required: ['identifier', 'versionId'],
+  },
+  get_document_ir: {
+    scope: 'articles:read',
+    description: 'Parse Markdown into a structured publication.',
+    properties: source,
+  },
+  list_verifiers: {
+    scope: 'articles:read',
+    description: 'List available checks and publication presets.',
+    properties: {},
+  },
+  verify_document: {
+    scope: 'articles:read',
+    description: 'Run an enabled document check.',
+    properties: { ...source, verifierId: text },
+    required: ['verifierId'],
+  },
+  run_publication_preset: {
+    scope: 'articles:read',
+    description: 'Run an enabled preset.',
+    properties: { ...source, presetId: text },
+    required: ['presetId'],
+  },
+  list_skills: { scope: 'articles:read', description: 'List available publication skills.', properties: {} },
+  list_enabled_skills: {
+    scope: 'articles:read',
+    description: 'List enabled publication skills.',
+    properties: {},
+  },
+  get_skill: {
+    scope: 'articles:read',
+    description: 'Read a publication skill.',
+    properties: { skillId: text },
+    required: ['skillId'],
+  },
+  run_skill_workflow: {
+    scope: 'articles:read',
+    description: 'Run an enabled publication skill workflow.',
+    properties: { ...source, workflowId: text },
+    required: ['workflowId'],
+  },
   list_articles: {
     scope: 'articles:read',
     description: 'List engine articles, including private drafts.',
@@ -169,10 +238,7 @@ export async function executePublicationMcp(
     if (typeof args !== 'object' || Array.isArray(args))
       throw new PublicationApiError(400, 'invalid_arguments', 'Tool arguments must be an object.')
     const data = await editorialAction(options.platform, name, args, auth, options.editorial)
-    return result({
-      structuredContent: data,
-      content: [{ type: 'text', text: 'Editorial results are available in structuredContent.' }],
-    })
+    return result(publicationToolResult(name, data))
   }
   if (PUBLICATION_ASSET_TOOLS.some((tool) => tool.name === name)) {
     const actor = await options.authenticate([publicationAssetToolScope(name)])
@@ -180,9 +246,10 @@ export async function executePublicationMcp(
     if (!args || typeof args !== 'object' || Array.isArray(args))
       throw new PublicationApiError(400, 'invalid_arguments', 'Tool arguments must be an object.')
     const data = await options.assets(name, args, actor)
-    return result({ structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] })
+    return result(publicationToolResult(name, data))
   }
-  if (!tool) throw new PublicationApiError(400, 'unknown_tool', 'Unknown publication tool.')
+  if (!Object.hasOwn(tools, name) || !tool)
+    throw new PublicationApiError(400, 'unknown_tool', 'Unknown publication tool.')
   await options.authenticate([tool.scope])
   const args = params?.arguments ?? {}
   if (!args || typeof args !== 'object' || Array.isArray(args))
@@ -192,7 +259,21 @@ export async function executePublicationMcp(
       throw new PublicationApiError(400, 'invalid_arguments', `${key} is required.`)
   const identifier = typeof args.identifier === 'string' ? args.identifier : ''
   let data: unknown
-  if (name === 'create_revision')
+  if (name === 'list_article_versions')
+    data = await publicationVersionPage(options.platform, identifier, args)
+  else if (name === 'list_skills') data = { skills: listPublicationSkills({ auth }) }
+  else if (name === 'list_enabled_skills') data = { skills: listEnabledPublicationSkills(auth) }
+  else if (name === 'get_skill') data = { skill: getPublicationSkill(String(args.skillId), { auth }) }
+  else if (name === 'run_skill_workflow')
+    data = await runPublicationSkillWorkflow(options.platform.publicationStore, args, auth)
+  else if (name === 'get_document_ir')
+    data = {
+      ir: buildPublicationDocumentIR(
+        await resolvePublicationMarkdown(options.platform.publicationStore, args),
+        typeof args.fallbackTitle === 'string' ? args.fallbackTitle : '',
+      ),
+    }
+  else if (name === 'create_revision')
     data = { article: await createPublicationRevision(options.platform.publicationStore, identifier, auth) }
   else if (name === 'prepare_publication')
     data = await preparePublication(
@@ -216,7 +297,13 @@ export async function executePublicationMcp(
     let route = '/articles',
       method = 'GET',
       body: unknown
-    if (name === 'list_articles') {
+    if (['list_verifiers', 'verify_document', 'run_publication_preset'].includes(name)) {
+      route = '/verify'
+      if (name !== 'list_verifiers') {
+        method = 'POST'
+        body = name === 'verify_document' ? { ...args, presetId: undefined } : args
+      }
+    } else if (name === 'list_articles') {
       const query = new URLSearchParams()
       for (const key of [
         'status',
@@ -236,6 +323,10 @@ export async function executePublicationMcp(
       body = args
     } else {
       route += '/' + encodeURIComponent(identifier)
+      if (name === 'restore_article_version') {
+        route += '/versions/' + encodeURIComponent(String(args.versionId)) + '/restore'
+        method = 'POST'
+      }
       if (name === 'update_article') {
         method = 'PATCH'
         body = args
@@ -258,16 +349,5 @@ export async function executePublicationMcp(
       )
     }
   }
-  return result({
-    structuredContent: data,
-    content: [
-      {
-        type: 'text',
-        text:
-          name === 'list_articles'
-            ? 'Article summaries are available in structuredContent.'
-            : JSON.stringify(data),
-      },
-    ],
-  })
+  return result(publicationToolResult(name, data))
 }

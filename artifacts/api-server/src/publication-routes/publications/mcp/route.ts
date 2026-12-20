@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { editorialOptions } from '../../../publication-lib/editorial.js'
-import { EDITORIAL_TOOLS,editorialScope,editorialAction,createPublicationAssetTools, PUBLICATION_ASSET_TOOLS, publicationAssetToolScope, readPublicationToken } from '@publication-mcp-studio/platform'
+import { publicationToolResult, publicationVersionPage, runPublicationSkillWorkflow, EDITORIAL_TOOLS,editorialScope,editorialAction,createPublicationAssetTools, PUBLICATION_ASSET_TOOLS, publicationAssetToolScope, readPublicationToken } from '@publication-mcp-studio/platform'
 import { getPublicationPlatform } from '../../../publication-lib/publication-platform.js'
 import { createRevision, prepare, publishRevision } from '../../../publication-lib/publication-lifecycle.js'
 import path from 'node:path'
@@ -26,7 +26,6 @@ import {
   assertPublicationSkillCapabilityEnabled,
   getPublicationSkill,
   getPublicationSkillToolScope,
-  getPublicationSkillWorkflow,
   listEnabledPublicationSkills,
   listPublicationSkills,
 } from '../../../publication-lib/publication-skills.js'
@@ -38,7 +37,6 @@ import {
   deletePublicationArticle,
   getPublicationArticle,
   listPublicationArticles,
-  listPublicationArticleVersions,
   publishPublicationArticle,
   unpublishPublicationArticle,
   restorePublicationArticleVersion,
@@ -432,11 +430,14 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'list_article_versions',
-    description: 'List stored article versions for a publication by slug or UUID.',
+    description: 'List version summaries, newest first. Use includeContent with a small limit to read full snapshots.',
     inputSchema: {
       type: 'object',
       properties: {
         identifier: { type: 'string' },
+        includeContent: { type: 'boolean' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        offset: { type: 'integer', minimum: 0 },
       },
       required: ['identifier'],
       additionalProperties: false,
@@ -562,15 +563,7 @@ export async function handleMcpPost(req: Request, res: Response) {
         },
       })
 
-      return jsonRpcResult(res, payload.id ?? null, {
-        content: [
-          {
-            type: 'text',
-            text: editorialScope(toolName) ? 'Editorial results are available in structuredContent.' : toolName === 'list_articles' ? 'Article summaries are available in structuredContent.' : JSON.stringify(structuredContent),
-          },
-        ],
-        structuredContent,
-      })
+      return jsonRpcResult(res, payload.id ?? null, publicationToolResult(toolName, structuredContent))
     }
 
     if (method === 'resources/list') {
@@ -754,34 +747,8 @@ async function callTool(toolName: string, args: Record<string, unknown>, auth: P
         ir: buildPublicationDocumentIR(markdown, optionalString(args.fallbackTitle) || ''),
       }
     }
-    case 'run_skill_workflow': {
-      const workflow = getPublicationSkillWorkflow(requiredString(args.workflowId, 'workflowId'), auth)
-      const markdown = await resolveToolMarkdown(args)
-      const fallbackTitle = optionalString(args.fallbackTitle) || ''
-
-      return {
-        workflow,
-        manifest: workflow.manifest,
-        prompts: workflow.manifest.promptIds.map((promptId) => ({
-          promptId,
-          prompt: getPublicationPrompt(promptId, args, auth),
-        })),
-        resources: workflow.manifest.resourceUris.map((uri: string) => ({ uri })),
-        verifierResults: await Promise.all(
-          workflow.manifest.verifierIds.map(async (verifierId: string) => ({
-            verifierId,
-            result: await verifyPublicationMarkdown(markdown, verifierId, fallbackTitle, auth),
-          }))
-        ),
-        presetResults: await Promise.all(
-          workflow.manifest.presetIds.map(async (presetId: string) => ({
-            presetId,
-            result: await runPublicationPreset(markdown, presetId, fallbackTitle, auth),
-          }))
-        ),
-        ir: buildPublicationDocumentIR(markdown, fallbackTitle),
-      }
-    }
+    case 'run_skill_workflow':
+      return runPublicationSkillWorkflow(getPublicationPlatform().publicationStore,args,auth)
     case 'update_article':
       return {
         article: await updatePublicationArticle(requiredString(args.identifier, 'identifier'), {
@@ -824,7 +791,7 @@ async function callTool(toolName: string, args: Record<string, unknown>, auth: P
         }),
       }
     case 'list_article_versions':
-      return await listPublicationArticleVersions(requiredString(args.identifier, 'identifier'))
+      return publicationVersionPage(getPublicationPlatform(), requiredString(args.identifier, 'identifier'), args)
     case 'restore_article_version':
       return await restorePublicationArticleVersion(
         requiredString(args.identifier, 'identifier'),

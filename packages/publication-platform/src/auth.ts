@@ -1,9 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { resolvePublicationAuthSkillAccess } from './publication-skills'
 import { PublicationApiError } from './errors'
-import {
-  PUBLICATION_TOKEN_SCOPES,
-  type PublicationTokenScope,
-} from './token-scopes'
+import { PUBLICATION_TOKEN_SCOPES, type PublicationTokenScope } from './token-scopes'
 import type {
   PublicationPlatform,
   PublicationRequestAuthResult,
@@ -94,7 +92,7 @@ export function verifyPublicationToken(input: {
   }
 
   const matchingSecretIndex = input.secrets.findIndex((secret) =>
-    safeEqual(signature, signPublicationTokenPayload(encodedPayload, secret))
+    safeEqual(signature, signPublicationTokenPayload(encodedPayload, secret)),
   )
 
   if (matchingSecretIndex === -1) {
@@ -121,9 +119,7 @@ export async function authenticatePublicationRequest(input: {
   const staticTokens = input.staticTokens ?? []
   const secrets = input.secrets ?? []
   const isStaticTokenValid = Boolean(token && staticTokens.includes(token))
-  const verification = token && secrets.length > 0
-    ? verifyPublicationToken({ token, secrets })
-    : null
+  const verification = token && secrets.length > 0 ? verifyPublicationToken({ token, secrets }) : null
 
   if (!isStaticTokenValid && !verification?.ok) {
     throw tokenError(verification)
@@ -134,16 +130,14 @@ export async function authenticatePublicationRequest(input: {
       tokenType: 'static',
       label: 'Static Publication API Token',
       scopes: ['*'],
-      enabledSkillIds: [],
+      ...resolvePublicationAuthSkillAccess({ tokenType: 'static' }),
     }
     assertScopes(auth.scopes, input.requiredScopes ?? [])
     return auth
   }
 
   const payload = verification?.ok ? verification.payload : null
-  const tokenRecord = payload
-    ? await input.platform.tokenStore.getTokenRecord(payload.jti)
-    : null
+  const tokenRecord = payload ? await input.platform.tokenStore.getTokenRecord(payload.jti) : null
 
   if (!tokenRecord) {
     throw new PublicationApiError(401, 'token_not_registered', 'This publication token is not registered.')
@@ -155,10 +149,7 @@ export async function authenticatePublicationRequest(input: {
     tokenId: tokenRecord.id,
     label: tokenRecord.label,
     scopes: tokenRecord.scopes,
-    profileId: tokenRecord.profileId,
-    profileLabel: tokenRecord.profileLabel,
-    enabledSkillIds: resolveEnabledSkillIds(tokenRecord),
-    adminVisibility: false,
+    ...resolvePublicationAuthSkillAccess({ tokenType: 'signed', tokenRecord }),
     tokenRecord,
   }
   assertScopes(auth.scopes, input.requiredScopes ?? [])
@@ -172,9 +163,7 @@ export async function authenticatePublicationRequest(input: {
 
 export function readPublicationToken(headers: Headers | Record<string, string | string[] | undefined>) {
   const authorization = readHeader(headers, 'authorization')
-  const bearer = authorization?.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length).trim()
-    : ''
+  const bearer = authorization?.startsWith('Bearer ') ? authorization.slice('Bearer '.length).trim() : ''
   return bearer || readHeader(headers, 'x-publication-token') || ''
 }
 
@@ -184,7 +173,7 @@ function readHeader(headers: Headers | Record<string, string | string[] | undefi
   }
 
   const value = headers[key] ?? headers[key.toLowerCase()]
-  return Array.isArray(value) ? value[0]?.trim() ?? '' : value?.trim() ?? ''
+  return Array.isArray(value) ? (value[0]?.trim() ?? '') : (value?.trim() ?? '')
 }
 
 function assertTokenRecordUsable(tokenRecord: PublicationTokenInventoryRecord) {
@@ -207,22 +196,9 @@ function assertScopes(scopes: Array<PublicationTokenScope | '*'>, requiredScopes
     throw new PublicationApiError(
       403,
       'insufficient_scope',
-      `This token is missing the required scope${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}.`
+      `This token is missing the required scope${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}.`,
     )
   }
-}
-
-function resolveEnabledSkillIds(tokenRecord: PublicationTokenInventoryRecord) {
-  if (tokenRecord.allowProfileSkillOverrides && tokenRecord.tokenEnabledSkillIds) {
-    return tokenRecord.tokenEnabledSkillIds
-  }
-
-  if (tokenRecord.tokenEnabledSkillIds) {
-    const allowed = new Set(tokenRecord.profileEnabledSkillIds)
-    return tokenRecord.tokenEnabledSkillIds.filter((skillId) => allowed.has(skillId))
-  }
-
-  return tokenRecord.profileEnabledSkillIds
 }
 
 function tokenError(verification: PublicationTokenVerificationResult | null) {
@@ -235,7 +211,11 @@ function tokenError(verification: PublicationTokenVerificationResult | null) {
   }
 
   if (verification.reason === 'bad_signature') {
-    return new PublicationApiError(401, 'token_signature_invalid', 'This publication token signature is invalid.')
+    return new PublicationApiError(
+      401,
+      'token_signature_invalid',
+      'This publication token signature is invalid.',
+    )
   }
 
   return new PublicationApiError(401, 'token_malformed', 'This publication token is malformed.')
@@ -247,7 +227,9 @@ function signPublicationTokenPayload(encodedPayload: string, secret: string) {
 
 function parsePublicationTokenPayload(encodedPayload: string): PublicationTokenPayload | null {
   try {
-    const parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as Partial<PublicationTokenPayload>
+    const parsed = JSON.parse(
+      Buffer.from(encodedPayload, 'base64url').toString('utf8'),
+    ) as Partial<PublicationTokenPayload>
     if (
       parsed.sub !== 'publication-api' ||
       typeof parsed.jti !== 'string' ||
@@ -266,9 +248,11 @@ function parsePublicationTokenPayload(encodedPayload: string): PublicationTokenP
 }
 
 function normalizeScopes(input?: unknown): PublicationTokenScope[] {
-  const requested = Array.isArray(input) ? input.filter((value): value is string => typeof value === 'string') : []
+  const requested = Array.isArray(input)
+    ? input.filter((value): value is string => typeof value === 'string')
+    : []
   const scopes = requested.filter((scope): scope is PublicationTokenScope =>
-    (PUBLICATION_TOKEN_SCOPES as readonly string[]).includes(scope)
+    (PUBLICATION_TOKEN_SCOPES as readonly string[]).includes(scope),
   )
   return scopes.length > 0 ? [...new Set(scopes)] : ['mcp:connect', 'articles:read']
 }

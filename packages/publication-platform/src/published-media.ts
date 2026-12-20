@@ -4,9 +4,10 @@ import { PUBLICATION_MEDIA_LIMIT } from './limits'
 import type { PublicationPlatform } from './types'
 
 /** Public delivery always rechecks the article; credentials cannot expand access. */
-export function createPublishedMediaFetchHandler(
-  platform: Pick<PublicationPlatform, 'publicationStore' | 'mediaStore'>,
-) {
+export function createPublishedMediaFetchHandler(platform: {
+  publicationStore: Pick<PublicationPlatform['publicationStore'], 'getArticleByIdentifier'>
+  mediaStore: PublicationPlatform['mediaStore']
+}) {
   return async (request: Request): Promise<Response> => {
     const headers = {
       'Cache-Control': 'no-store',
