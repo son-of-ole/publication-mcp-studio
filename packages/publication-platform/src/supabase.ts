@@ -1,3 +1,4 @@
+import { articleTimestamp, parsePublicationCursor } from './pagination'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import type {
@@ -85,7 +86,7 @@ function normalizeArticleRow(row: Record<string, unknown>): PublicationArticleRe
     category: row.category ? asString(row.category) : null,
     tags: asArray<string>(row.tags).filter((tag): tag is string => typeof tag === 'string'),
     status: row.status === 'published' ? 'published' : 'draft',
-    createdAt: asTimestamp(row.created_at),
+    createdAt: articleTimestamp(row.created_at),
     updatedAt: asTimestamp(row.updated_at),
   }
 }
@@ -255,12 +256,15 @@ const publicationStore: PublicationStore = {
     const offset = options.offset && !Number.isNaN(options.offset) ? Math.max(0, Math.floor(options.offset)) : 0
 
     let query = applyArticleFilters(
-      supabase.from('articles').select('*').order('created_at', { ascending: false }) as unknown as SupabaseArticleQuery,
+      supabase.from('articles').select('*').order('created_at', { ascending: false }).order('id', { ascending: false }) as unknown as SupabaseArticleQuery,
       options
     ).range(offset, offset + limit - 1)
 
-    if (options.cursor?.trim()) {
-      query = query.lt('created_at', options.cursor.trim())
+    const cursor = parsePublicationCursor(options.cursor)
+    if (cursor) {
+      query = cursor.id
+        ? query.or(`created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`)
+        : query.lt('created_at', cursor.createdAt)
     }
 
     const { data, error } = await query

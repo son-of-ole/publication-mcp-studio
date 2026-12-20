@@ -5,11 +5,11 @@ import type { PublicationTokenScope } from './token-scopes'
 import { PUBLICATION_ASSET_TOOLS, publicationAssetToolScope } from './assets'
 
 const tools: Record<string, { scope: PublicationTokenScope; description: string; properties: Record<string, unknown>; required?: string[] }> = {
-  list_articles: { scope: 'articles:read', description: 'List engine articles, including private drafts.', properties: { status: { type: 'string', enum: ['draft', 'published', 'all'] }, limit: { type: 'integer' }, offset: { type: 'integer' } } },
+  list_articles: { scope: 'articles:read', description: 'List engine articles, including private drafts.', properties: { search: {type:'string'}, category: {type:'string'}, tag: {type:'string'}, tags: {type:'array',items:{type:'string'}}, cursor: {type:'string'}, includeContent: {type:'boolean'}, status: { type: 'string', enum: ['draft', 'published', 'all'] }, limit: { type: 'integer' }, offset: { type: 'integer' } } },
   get_article: { scope: 'articles:read', description: 'Read an engine article.', properties: { identifier: { type: 'string' } }, required: ['identifier'] },
   create_article: { scope: 'articles:write', description: 'Create a private Markdown draft.', properties: { title: { type: 'string' }, slug: { type: 'string' }, contentMarkdown: { type: 'string' }, body: { type: 'string' }, metadata: { type: 'object' }, category: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } }, status: { type: 'string', enum: ['draft', 'published'] } }, required: ['title', 'slug'] },
   update_article: { scope: 'articles:write', description: 'Edit a private draft. Create a revision before editing live content.', properties: { identifier: { type: 'string' }, title: { type: 'string' }, contentMarkdown: { type: 'string' }, body: { type: 'string' }, metadata: { type: 'object' }, category: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } }, status: { type: 'string', enum: ['draft', 'published'] } }, required: ['identifier'] },
-  publish_article: { scope: 'articles:publish', description: 'Publish an initial draft.', properties: { identifier: { type: 'string' } }, required: ['identifier'] },
+  publish_article: { scope: 'articles:publish', description: 'Publish an initial draft with the reviewed expectedDigest.', properties: { expectedDigest: {type:'string'}, identifier: { type: 'string' } }, required: ['identifier'] },
   unpublish_article: { scope: 'articles:publish', description: 'Withdraw an article from public delivery.', properties: { identifier: { type: 'string' } }, required: ['identifier'] },
   delete_article: { scope: 'articles:delete', description: 'Delete an article.', properties: { identifier: { type: 'string' } }, required: ['identifier'] },
   create_revision: { scope: 'articles:write', description: 'Fork a live article into a private revision.', properties: { identifier: { type: 'string' } }, required: ['identifier'] },
@@ -49,21 +49,24 @@ export async function executePublicationMcp(payload: Record<string, unknown>, op
   const identifier = typeof args.identifier === 'string' ? args.identifier : ''
   let data: unknown
   if (name === 'create_revision') data = { article: await createPublicationRevision(options.platform.publicationStore, identifier, auth) }
-  else if (name === 'prepare_publication') data = await preparePublication(options.platform.publicationStore, identifier, auth)
-  else if (name === 'publish_revision') data = { article: await publishPublicationRevision(options.platform.publicationStore, identifier, String(args.expectedDigest || ''), auth) }
+  else if (name === 'prepare_publication') data = await preparePublication(options.platform.publicationStore, identifier, auth, options.platform.mediaStore)
+  else if (name === 'publish_revision') data = { article: await publishPublicationRevision(options.platform.publicationStore, identifier, String(args.expectedDigest || ''), auth, options.platform.mediaStore) }
   else {
     let route = '/articles', method = 'GET', body: unknown
-    if (name === 'list_articles') { const query = new URLSearchParams(); for (const key of ['status', 'limit', 'offset']) if (args[key] !== undefined) query.set(key, String(args[key])); route += '?' + query }
+    if (name === 'list_articles') { const query = new URLSearchParams(); for (const key of ['status','limit','offset','cursor','search','category','tag','tags','includeContent']) if (args[key] !== undefined) query.set(key, String(args[key])); route += '?' + query }
     else if (name === 'create_article') { method = 'POST'; body = args }
     else {
       route += '/' + encodeURIComponent(identifier)
       if (name === 'update_article') { method = 'PATCH'; body = args }
       if (name === 'delete_article') method = 'DELETE'
-      if (name === 'publish_article' || name === 'unpublish_article') { method = 'POST'; route += name === 'publish_article' ? '/publish' : '/unpublish' }
+      if (name === 'publish_article' || name === 'unpublish_article') { method = 'POST'; body = {expectedDigest:args.expectedDigest}; route += name === 'publish_article' ? '/publish' : '/unpublish' }
     }
     const response = await options.rest(route, method, body)
     data = await response.json()
-    if (!response.ok) return result({ isError: true, content: [{ type: 'text', text: JSON.stringify(data) }] })
+    if (!response.ok) {
+      const detail = data as {code?: string; error?: string}
+      throw new PublicationApiError(response.status, detail.code || 'mcp_tool_failed', detail.error || 'MCP tool failed.')
+    }
   }
-  return result({ structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] })
+  return result({ structuredContent: data, content: [{ type: 'text', text: name === 'list_articles' ? 'Article summaries are available in structuredContent.' : JSON.stringify(data) }] })
 }

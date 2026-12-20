@@ -8,7 +8,9 @@ import {
   type PublicationMetadata,
 } from './publications.js'
 import { getPublicationPlatform } from './publication-platform.js'
-import { assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
+import {
+  alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
+  publishInitialArticle, requireDraftMutation, requirePublishable, publicationCursor, assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
 import type {
   PublicationArticleRecord,
   PublicationArticleStatus,
@@ -49,8 +51,8 @@ export type PublicationArticleResponse = {
   tags: string[]
   metadata: Record<string, unknown>
   contentMarkdown?: string
-  document: ReturnType<typeof extractPublicationDocument>
-  presentation: ReturnType<typeof getPublicationPresentation>
+  document?: ReturnType<typeof extractPublicationDocument>
+  presentation?: ReturnType<typeof getPublicationPresentation>
 }
 
 export type PublicationArticleMutationInput = {
@@ -257,6 +259,7 @@ export function serializePublicationArticle(
   article: PublicationArticleRecord,
   options: { includeContent?: boolean } = {}
 ): PublicationArticleResponse {
+  if (options.includeContent === false) return publicationSummary(article)
   const document = extractPublicationDocument(article.contentMarkdown, article.title)
   const presentation = getPublicationPresentation(article.title, article.contentMarkdown, article.createdAt)
 
@@ -267,12 +270,9 @@ export function serializePublicationArticle(
     status: article.status,
     createdAt: article.createdAt,
     updatedAt: article.updatedAt,
-    category: typeof document.metadata.publicationLabel === 'string' && document.metadata.publicationLabel.trim()
-      ? document.metadata.publicationLabel.trim()
-      : null,
-    tags: Array.isArray(document.metadata.tags) ? document.metadata.tags : [],
+    ...articleFields({}, article.contentMarkdown, article),
     metadata: { ...article.metadata, ...document.customFrontmatter },
-    contentMarkdown: options.includeContent === false ? undefined : article.contentMarkdown,
+    contentMarkdown: article.contentMarkdown,
     document,
     presentation,
   }
@@ -305,7 +305,7 @@ export async function listPublicationArticles(options: PublicationListOptions = 
     total,
     pageSize: articles.length,
     count: total,
-    nextCursor: articles.length > 0 ? articles[articles.length - 1]?.createdAt : undefined,
+    nextCursor: publicationCursor(articles.at(-1)),
   }
 }
 
@@ -327,14 +327,17 @@ export async function createPublicationArticle(input: PublicationArticleMutation
     slug,
     contentMarkdown,
     metadata: {},
-    category: null,
-    tags: [],
+    ...articleFields(input, contentMarkdown),
     status: input.status ?? 'draft',
     createdAt: now,
     updatedAt: now,
   }
 
-  const createdArticle = await getPublicationPlatform().publicationStore.createArticle(payload)
+  assertArticleSlug(slug)
+  payload.contentMarkdown = alignedMarkdown(input, contentMarkdown, payload)
+  const platform = getPublicationPlatform()
+  await validateMutation(platform, payload)
+  const createdArticle = await platform.publicationStore.createArticle(payload)
 
   await createPublicationArticleVersionSnapshot({
     article: createdArticle,
@@ -355,7 +358,9 @@ export async function updatePublicationArticle(
   const nextTitle = deriveArticleTitle(existingArticle, input)
   const contentMarkdown = composeMarkdownForMutation(existingArticle, input, nextTitle)
 
-  const payload: Partial<PublicationArticleRecord> = {
+  const payload: PublicationArticleRecord = {
+    ...existingArticle,
+    ...articleFields(input, contentMarkdown),
     title: nextTitle,
     slug: normalizeRequestedSlug(input.slug, nextTitle, existingArticle.slug),
     contentMarkdown,
@@ -363,7 +368,11 @@ export async function updatePublicationArticle(
     updatedAt: new Date().toISOString(),
   }
 
-  const updatedArticle = await updatePublicationIfUnchanged(getPublicationPlatform().publicationStore, existingArticle, payload)
+  payload.contentMarkdown = alignedMarkdown(input, contentMarkdown, payload)
+  const platform = getPublicationPlatform()
+  await assertSlugChange(platform, existingArticle, payload.slug)
+  await validateMutation(platform, payload)
+  const updatedArticle = await updatePublicationIfUnchanged(platform.publicationStore, existingArticle, payload)
 
   await createPublicationArticleVersionSnapshot({
     article: updatedArticle,
@@ -374,24 +383,31 @@ export async function updatePublicationArticle(
   return serializePublicationArticle(updatedArticle)
 }
 
-export async function publishPublicationArticle(identifier: string, actor?: PublicationAuthContext) {
+function requireReview() {
+  return process.env.PUBLICATION_REQUIRE_REVIEW === 'true'
+}
+
+async function validateMutation(platform: ReturnType<typeof getPublicationPlatform>, article: PublicationArticleRecord) {
+  if (article.status !== 'published') return
+  requireDraftMutation(article.status, requireReview())
+  await requirePublishable(article, article.slug, platform.mediaStore)
+  article.metadata = { ...article.metadata, publishedAt: article.metadata.publishedAt ?? article.updatedAt, publicationEpoch: crypto.randomUUID() }
+}
+
+export async function publishPublicationArticle(identifier: string, actor?: PublicationAuthContext, expectedDigest?: unknown) {
   assertPublicationPermission(actor, ['articles:publish'])
   const existingArticle = await findPublicationArticle(identifier)
-  if (existingArticle.metadata.publicationRevision) throw new PublicationApiError(409, 'revision_requires_publish_revision', 'Use publish_revision with the reviewed digest.')
-  if (existingArticle.status === 'published') return serializePublicationArticle(existingArticle)
-  if (!existingArticle.title.trim() || !extractPublicationDocument(existingArticle.contentMarkdown, existingArticle.title).body.trim()) throw new PublicationApiError(400, 'empty_publication', 'Title and content are required before publishing.')
   const existingDocument = extractPublicationDocument(existingArticle.contentMarkdown, existingArticle.title)
   const nextMetadata = {
     ...existingDocument.metadata,
     published: existingDocument.metadata.published || new Date().toISOString().slice(0, 10),
   }
-
-  const published = await updatePublicationIfUnchanged(getPublicationPlatform().publicationStore, existingArticle, {
-    status: 'published',
-    metadata: { ...existingArticle.metadata, publicationEpoch: crypto.randomUUID() },
+  const platform = getPublicationPlatform()
+  const published = await publishInitialArticle(platform.publicationStore, existingArticle, {
+    media: platform.mediaStore, expectedDigest, requireReview: requireReview(),
     contentMarkdown: composePublicationMarkdown(nextMetadata, existingDocument.body, existingDocument.customFrontmatter),
-    updatedAt: new Date().toISOString(),
   })
+  if (existingArticle.status === 'published') return serializePublicationArticle(published)
   await createPublicationArticleVersionSnapshot({ article: published, sourceAction: 'publish', actor })
   return serializePublicationArticle(published)
 }
@@ -572,41 +588,6 @@ function normalizeRequestedSlug(requestedSlug: string | undefined, title: string
   const slugSource = requestedSlug?.trim() || fallbackSlug?.trim() || slugifyPublicationTitle(title)
 
   return slugifyPublicationTitle(slugSource)
-}
-
-function deriveArticleCategory(input: PublicationArticleMutationInput) {
-  return input.category !== undefined
-    ? normalizeNullableString(input.category)
-    : typeof input.customFrontmatter?.category === 'string'
-      ? normalizeNullableString(input.customFrontmatter.category)
-      : typeof input.metadata?.publicationLabel === 'string'
-        ? normalizeNullableString(input.metadata.publicationLabel)
-        : null
-}
-
-function deriveArticleTags(input: PublicationArticleMutationInput) {
-  if (input.tags) {
-    return normalizeStringArray(input.tags)
-  }
-
-  if (Array.isArray(input.metadata?.tags)) {
-    return normalizeStringArray(input.metadata.tags)
-  }
-
-  if (Array.isArray(input.customFrontmatter?.tags)) {
-    return normalizeStringArray(input.customFrontmatter.tags)
-  }
-
-  return []
-}
-
-function normalizeNullableString(value: unknown) {
-  if (typeof value !== 'string') {
-    return null
-  }
-
-  const trimmed = value.trim()
-  return trimmed || null
 }
 
 function normalizeStringArray(value: unknown[]) {

@@ -1,5 +1,5 @@
 import { getPublicationPlatform } from './publication-platform.js'
-import { assertPublicationMutation, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
+import { articleFields, assertSlugChange, assertPublicationMutation, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
 import type { PublicationArticleRecord, PublicationAuthContext } from '@publication-mcp-studio/platform'
 import { PublicationApiError } from './publication-errors.js'
 
@@ -50,8 +50,10 @@ export async function restorePublicationArticleVersion(input: {
     throw new PublicationApiError(404, 'article_version_not_found', 'The requested article version could not be found.')
   }
 
+  await assertSlugChange(platform, article, version.slug)
   const restoredAt = new Date().toISOString()
   const updatedArticle = await updatePublicationIfUnchanged(platform.publicationStore, article, {
+    ...articleFields({}, version.contentMarkdown),
     title: version.title,
     slug: version.slug,
     contentMarkdown: version.contentMarkdown,

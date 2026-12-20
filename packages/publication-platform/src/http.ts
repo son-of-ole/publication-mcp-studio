@@ -1,4 +1,6 @@
-import { assertPublicationMutation, updatePublicationIfUnchanged } from './lifecycle'
+import { parsePublicationTags, publicationCursor } from './pagination'
+import { alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, requirePublishable, publicationMetadataForWrite, publicationSummary } from './article'
+import { assertPublicationMutation, publishInitialArticle, requireDraftMutation, updatePublicationIfUnchanged } from './lifecycle'
 import { PUBLICATION_JSON_LIMIT, readPublicationJson } from './limits'
 import { executePublicationMcp } from './mcp'
 import { randomUUID } from 'node:crypto'
@@ -23,6 +25,7 @@ import type {
 export type PublicationFetchHandlerOptions = {
   platform: PublicationPlatform
   basePath?: string
+  requireReview?: boolean
   tokenSecrets?: string[]
   staticTokens?: string[]
 }
@@ -34,6 +37,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
   return async function publicationFetchHandler(request: Request) {
     const url = new URL(request.url)
     const routePath = stripBasePath(url.pathname, basePath)
+    let rpcId: unknown
 
     try {
       if (request.method === 'OPTIONS') {
@@ -101,8 +105,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           status: parseStatus(url.searchParams.get('status')),
           search: url.searchParams.get('search') ?? undefined,
           category: url.searchParams.get('category') ?? undefined,
-          tag: url.searchParams.get('tag') ?? undefined,
-          tags: parseTags(url.searchParams),
+          tags: parsePublicationTags(url.searchParams),
           limit: parseLimit(url.searchParams.get('limit')),
           offset: parseOffset(url.searchParams.get('offset')),
           cursor: url.searchParams.get('cursor') ?? undefined,
@@ -111,11 +114,10 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           status: parseStatus(url.searchParams.get('status')),
           search: url.searchParams.get('search') ?? undefined,
           category: url.searchParams.get('category') ?? undefined,
-          tag: url.searchParams.get('tag') ?? undefined,
-          tags: parseTags(url.searchParams),
+          tags: parsePublicationTags(url.searchParams),
         }) ?? articles.length
-        const nextCursor = articles.length > 0 ? articles[articles.length - 1]?.createdAt : undefined
-        return json({ articles, count: total, total, pageSize: articles.length, nextCursor })
+        const nextCursor = publicationCursor(articles.at(-1))
+        return json({ articles: url.searchParams.get('includeContent') === 'true' ? articles : articles.map(publicationSummary), count: total, total, pageSize: articles.length, nextCursor })
       }
 
       if (routePath === '/articles' && request.method === 'POST') {
@@ -132,9 +134,8 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
             : typeof body.content_markdown === 'string'
               ? body.content_markdown
               : typeof body.body === 'string' ? body.body : '',
-          metadata: isRecord(body.metadata) ? Object.fromEntries(Object.entries(body.metadata).filter(([key]) => !['publicationRevision', 'publicationEpoch'].includes(key))) : {},
-          category: normalizeCategory(body),
-          tags: normalizeTags(body),
+          metadata: publicationMetadataForWrite(isRecord(body.metadata) ? body.metadata : {}),
+          category: null, tags: [],
           status: body.status === 'published' ? 'published' : 'draft',
           createdAt: typeof body.createdAt === 'string'
             ? body.createdAt
@@ -142,6 +143,15 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           updatedAt: typeof body.updatedAt === 'string'
             ? body.updatedAt
             : typeof body.updated_at === 'string' ? body.updated_at : now,
+        }
+        assertArticleSlug(article.slug)
+        Object.assign(article, articleFields(body, article.contentMarkdown))
+        article.contentMarkdown = alignedMarkdown(body, article.contentMarkdown, article)
+        if (article.status === 'published') {
+          requireDraftMutation(article.status, Boolean(options.requireReview))
+          await requirePublishable(article, article.slug, options.platform.mediaStore)
+          article.metadata.publishedAt = now
+          article.metadata.publicationEpoch = randomUUID()
         }
         return json({ article: await options.platform.publicationStore.createArticle(article) }, 201)
       }
@@ -154,15 +164,17 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         if (!existing) {
           throw new PublicationApiError(404, 'article_not_found', 'Article not found.')
         }
-        if (articleActionMatch[2] === 'publish' && existing.metadata.publicationRevision) throw new PublicationApiError(409, 'revision_requires_publish_revision', 'Use publish_revision with the reviewed digest.')
-        if (articleActionMatch[2] === 'publish' && (!existing.title.trim() || !existing.contentMarkdown.trim())) throw new PublicationApiError(400, 'empty_publication', 'Title and content are required before publishing.')
-        return json({
-          article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, {
-            status: articleActionMatch[2] === 'publish' ? 'published' : 'draft',
-            metadata: { ...existing.metadata, publicationEpoch: randomUUID() },
-            updatedAt: new Date().toISOString(),
-          }),
-        })
+        if (articleActionMatch[2] === 'publish') {
+          const body = request.body ? await readJson(request) : {}
+          const article = await publishInitialArticle(options.platform.publicationStore, existing, {
+            expectedDigest: body.expectedDigest, requireReview: options.requireReview, media: options.platform.mediaStore,
+          })
+          return json({ article })
+        }
+        if (existing.status === 'draft') return json({ article: existing })
+        return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, {
+          status: 'draft', metadata: { ...existing.metadata, publicationEpoch: randomUUID() }, updatedAt: new Date().toISOString(),
+        }) })
       }
 
       const articleMatch = /^\/articles\/([^/]+)$/.exec(routePath)
@@ -172,7 +184,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         if (!article) {
           throw new PublicationApiError(404, 'article_not_found', 'Article not found.')
         }
-        return json({ article })
+        return json({ article: url.searchParams.get('includeContent') === 'false' ? publicationSummary(article) : article })
       }
 
       if (articleMatch && request.method === 'PATCH') {
@@ -184,7 +196,8 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         }
         const body = await readJson(request)
         assertPublicationMutation(actor, existing, body.status === 'published' ? 'published' : existing.status)
-        const updates: Partial<PublicationArticleRecord> = {
+        const updates: PublicationArticleRecord = {
+          ...existing,
           title: typeof body.title === 'string' ? body.title : existing.title,
           slug: typeof body.slug === 'string' ? body.slug : existing.slug,
           contentMarkdown: typeof body.contentMarkdown === 'string'
@@ -192,11 +205,18 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
             : typeof body.content_markdown === 'string'
               ? body.content_markdown
               : typeof body.body === 'string' ? body.body : existing.contentMarkdown,
-          metadata: isRecord(body.metadata) ? { ...Object.fromEntries(Object.entries(body.metadata).filter(([key]) => !['publicationRevision', 'publicationEpoch'].includes(key))), ...(existing.metadata.publicationRevision ? { publicationRevision: existing.metadata.publicationRevision } : {}), ...(existing.metadata.publicationEpoch ? { publicationEpoch: existing.metadata.publicationEpoch } : {}) } : existing.metadata,
-          category: normalizeCategory(body, existing.category),
-          tags: normalizeTags(body, existing.tags),
+          metadata: publicationMetadataForWrite({ ...existing.metadata, ...(isRecord(body.metadata) ? body.metadata : {}) }, existing),
           status: body.status === 'published' || body.status === 'draft' ? body.status : existing.status,
           updatedAt: new Date().toISOString(),
+        }
+        await assertSlugChange(options.platform, existing, updates.slug)
+        Object.assign(updates, articleFields(body, updates.contentMarkdown, existing))
+        updates.contentMarkdown = alignedMarkdown(body, updates.contentMarkdown, updates)
+        if (updates.status === 'published') {
+          requireDraftMutation(updates.status, Boolean(options.requireReview))
+          await requirePublishable(updates, updates.slug, options.platform.mediaStore)
+          updates.metadata.publishedAt ??= updates.updatedAt
+          updates.metadata.publicationEpoch = randomUUID()
         }
         return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, updates) })
       }
@@ -213,6 +233,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
 
       if (routePath === '/mcp' && request.method === 'POST') {
         const payload = await readJson(request)
+        rpcId = payload.id ?? null
         return await executePublicationMcp(payload, {
           platform: options.platform,
           authenticate: scopes => authenticate(request, scopes),
@@ -223,6 +244,12 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
 
       throw new PublicationApiError(404, 'route_not_found', `No publication route matched ${request.method} ${routePath}.`)
     } catch (error) {
+      if (rpcId !== undefined) {
+        const status = error instanceof PublicationApiError ? error.status : 500
+        const code = error instanceof PublicationApiError ? error.code : 'internal_error'
+        const message = status < 500 && error instanceof Error ? error.message : 'Publication service unavailable.'
+        return json({jsonrpc: '2.0', id: rpcId, error: {code: -32000, message, data: {code, status}}}, status)
+      }
       return errorResponse(error)
     }
   }
@@ -311,15 +338,6 @@ function parseOffset(offset: string | null) {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-function parseTags(searchParams: URLSearchParams) {
-  const tags = [
-    ...searchParams.getAll('tag'),
-    ...searchParams.getAll('tags').flatMap((value) => value.split(',')),
-  ].map((tag) => tag.trim()).filter(Boolean)
-
-  return tags.length > 0 ? [...new Set(tags)] : undefined
-}
-
 async function readJson(request: Request) {
   return readPublicationJson(request)
 }
@@ -334,30 +352,6 @@ function requireString(value: unknown, field: string) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function normalizeCategory(body: Record<string, unknown>, fallback: string | null = null) {
-  if (typeof body.category === 'string') {
-    const category = body.category.trim()
-    return category || null
-  }
-
-  if (isRecord(body.metadata) && typeof body.metadata.category === 'string') {
-    const category = body.metadata.category.trim()
-    return category || null
-  }
-
-  return fallback
-}
-
-function normalizeTags(body: Record<string, unknown>, fallback: string[] = []) {
-  const rawTags = Array.isArray(body.tags)
-    ? body.tags
-    : isRecord(body.metadata) && Array.isArray(body.metadata.tags)
-      ? body.metadata.tags
-      : fallback
-
-  return [...new Set(rawTags.map((tag) => String(tag).trim()).filter(Boolean))]
 }
 
 async function incomingMessageToRequest(req: IncomingMessage) {

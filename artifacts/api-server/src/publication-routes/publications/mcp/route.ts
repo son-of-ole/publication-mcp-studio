@@ -259,10 +259,11 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'publish_article',
-    description: 'Publish an article and ensure it has a publication date in frontmatter.',
+    description: 'Publish a saved draft using the expectedDigest from prepare_publication.',
     inputSchema: {
       type: 'object',
       properties: {
+        expectedDigest: { type: 'string' },
         identifier: { type: 'string' },
       },
       required: ['identifier'],
@@ -561,7 +562,7 @@ export async function handleMcpPost(req: Request, res: Response) {
         content: [
           {
             type: 'text',
-            text: JSON.stringify(structuredContent, null, 2),
+            text: toolName === 'list_articles' ? 'Article summaries are available in structuredContent.' : JSON.stringify(structuredContent),
           },
         ],
         structuredContent,
@@ -794,7 +795,7 @@ async function callTool(toolName: string, args: Record<string, unknown>, auth: P
       }
     case 'publish_article':
       return {
-        article: await publishPublicationArticle(requiredString(args.identifier, 'identifier'), auth),
+        article: await publishPublicationArticle(requiredString(args.identifier, 'identifier'), auth, args.expectedDigest),
       }
     case 'create_revision':
       return createRevision(requiredString(args.identifier, 'identifier'), auth)

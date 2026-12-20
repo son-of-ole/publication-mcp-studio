@@ -32,7 +32,11 @@ export async function runPublicationMcpStdio(options: {
       // disconnected or unauthenticated transport.
       if (!response.ok && (!result.error || typeof result.error.message !== 'string' || !Number.isInteger(result.error.code))) throw new Error('Invalid engine error response.')
       await send(result)
-    } catch {
+    } catch (error) {
+      if (!notification && error instanceof Error && 'code' in error && error.code === 'payload_too_large') {
+        await send({ jsonrpc:'2.0', id:payload.id, error:{code:-32001,message:'MCP response exceeds 4 MiB. Reduce limit or use includeContent false and request individual articles.'} })
+        return
+      }
       if (!notification) await send({ jsonrpc: '2.0', id: payload.id ?? null, error: { code: -32000, message: 'Publication engine request failed. Check connection, credential expiry and engine availability.' } })
     }
   }

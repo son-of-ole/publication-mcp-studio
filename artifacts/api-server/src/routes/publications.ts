@@ -1,3 +1,4 @@
+import { parsePublicationTags } from '@publication-mcp-studio/platform'
 import { Router } from 'express'
 import cookieParser from 'cookie-parser'
 import multer from 'multer'
@@ -348,15 +349,13 @@ router.get('/publications/articles', async (req, res) => {
       auth = await assertPublicationApiAuth(req, ['articles:read'])
     }
 
-    const tags = [...(Array.isArray(q.tag) ? q.tag : q.tag ? [q.tag] : []),
-      ...(q.tags ? q.tags.split(',') : [])].map((t: string) => t.trim()).filter(Boolean)
+    const tags = parsePublicationTags(new URL(req.originalUrl, 'http://engine.invalid').searchParams)
 
     const result = await listPublicationArticles({
       status: isPublicRequest ? 'published' : requestedStatus,
       search: q.search,
       category: q.category,
-      tag: Array.isArray(q.tag) ? q.tag[0] : q.tag,
-      tags: tags.length > 0 ? tags : undefined,
+      tags,
       limit: q.limit ? Number(q.limit) : undefined,
       offset: q.offset ? Number(q.offset) : undefined,
       cursor: q.cursor,
@@ -469,7 +468,7 @@ router.post('/publications/articles/:identifier/publish', async (req, res) => {
     const { assertPublicationApiAuth, publishPublicationArticle } = await getPublicationService()
     const { recordPublicationAuditEvent } = await getPublicationAudit()
     const auth = await assertPublicationApiAuth(req, ['articles:publish'])
-    const article = await publishPublicationArticle(req.params.identifier, auth)
+    const article = await publishPublicationArticle(req.params.identifier, auth, req.body?.expectedDigest)
 
     await recordPublicationAuditEvent({
       action: 'articles.publish', auth,

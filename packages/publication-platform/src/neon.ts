@@ -1,3 +1,4 @@
+import { articleTimestamp, parsePublicationCursor } from './pagination'
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -393,7 +394,7 @@ function normalizeArticleRow(row: Record<string, unknown>): PublicationArticleRe
     category: row.category ? String(row.category) : null,
     tags: parseJsonArray(row.tags_json),
     status: row.status === 'published' ? 'published' : 'draft',
-    createdAt: normalizeTimestamp(row.created_at),
+    createdAt: articleTimestamp(row.created_at),
     updatedAt: normalizeTimestamp(row.updated_at),
   }
 }
@@ -524,9 +525,13 @@ function applyArticleWhere(options: PublicationArticleListOptions, params: unkno
     where.push(`tags @> ${tagsSql}`)
   }
 
-  if (options.cursor?.trim()) {
-    params.push(options.cursor.trim())
-    where.push(`created_at < $${params.length}::timestamptz`)
+  const cursor = parsePublicationCursor(options.cursor)
+  if (cursor) {
+    params.push(cursor.createdAt)
+    if (cursor.id) {
+      params.push(cursor.id)
+      where.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`)
+    } else where.push(`created_at < $${params.length}::timestamptz`)
   }
 
   return where
@@ -618,7 +623,7 @@ export function createNeonPublicationPlatform(
         `SELECT ${ARTICLE_COLUMNS}
          FROM articles
          ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, id DESC
          LIMIT $${limitParam}
          OFFSET $${offsetParam}`,
         params

@@ -1,4 +1,5 @@
 import { chmod, link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { compareArticlePositions, parsePublicationCursor } from './pagination'
 import path from 'node:path'
 import { PublicationApiError } from './errors'
 import { publicationContentDigest } from './lifecycle'
@@ -113,10 +114,6 @@ function isUuid(identifier: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)
 }
 
-function compareByCreatedAtDesc(left: { createdAt: string }, right: { createdAt: string }) {
-  return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
-}
-
 function filterArticles(
   articles: PublicationArticleRecord[],
   options: PublicationArticleListOptions = {}
@@ -127,7 +124,7 @@ function filterArticles(
     ...(options.tag ? [options.tag] : []),
     ...(options.tags ?? []),
   ].map((tag) => tag.trim().toLowerCase()).filter(Boolean)
-  const cursorTime = options.cursor ? new Date(options.cursor).getTime() : null
+  const cursor = parsePublicationCursor(options.cursor)
 
   return articles.filter((article) => {
     if (options.status && options.status !== 'all' && article.status !== options.status) {
@@ -145,7 +142,7 @@ function filterArticles(
       }
     }
 
-    if (cursorTime && new Date(article.createdAt).getTime() >= cursorTime) {
+    if (cursor && (cursor.id ? compareArticlePositions(article, cursor) <= 0 : Date.parse(article.createdAt) >= Date.parse(cursor.createdAt))) {
       return false
     }
 
@@ -261,7 +258,7 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
       const offset = clampOffset(options.offset)
 
       return filterArticles(state.articles, options)
-        .sort(compareByCreatedAtDesc)
+        .sort(compareArticlePositions)
         .slice(offset, offset + limit)
     },
 
@@ -308,7 +305,7 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
     async updateArticleIfMatches(expected, updates) {
       return updateLocalState(state => {
         const article = state.articles.find(entry => entry.id === expected.id)
-        if (!article || publicationContentDigest(article) !== publicationContentDigest(expected)) return null
+        if (!article || publicationContentDigest(article, true) !== publicationContentDigest(expected, true)) return null
         if (updates.slug && state.articles.some(entry => entry.id !== expected.id && entry.slug === updates.slug)) throw new PublicationApiError(409, 'article_conflict', 'Article slug must be unique.')
         Object.assign(article, updates)
         return article

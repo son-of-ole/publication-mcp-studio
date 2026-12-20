@@ -208,13 +208,12 @@ export function createPublicationClient<TMetadata extends Record<string, unknown
 
     if (!response.ok) {
       const record = data && typeof data === 'object' ? data as Record<string, unknown> : {}
+      const rpc = typeof record.error === 'object' && record.error !== null ? record.error as { message?: string; data?: { code?: string } } : undefined
       throw new PublicationClientError({
         status: response.status,
-        message: typeof record.error === 'string'
-          ? record.error
-          : `Publication request failed with status ${response.status}.`,
-        code: typeof record.code === 'string' ? record.code : undefined,
-        details: record.details,
+        message: typeof record.error === 'string' ? record.error : rpc?.message || 'Publication request failed with status ' + response.status + '.',
+        code: typeof record.code === 'string' ? record.code : rpc?.data?.code,
+        details: record.details ?? rpc?.data,
       })
     }
 
@@ -239,7 +238,7 @@ export function createPublicationClient<TMetadata extends Record<string, unknown
       return toolResult<{ article: PublicationArticleResponse<TMetadata> }>('create_revision', { identifier }, init.signal)
     },
     preparePublication(identifier: string, init: { signal?: AbortSignal } = {}) {
-      return toolResult<{ article: PublicationArticleResponse<TMetadata>; digest: string; ready: boolean }>('prepare_publication', { identifier }, init.signal)
+      return toolResult<{ article: PublicationArticleResponse<TMetadata>; digest: string; ready: boolean; issue?: { code: string; message: string } }>('prepare_publication', { identifier }, init.signal)
     },
     publishRevision(identifier: string, expectedDigest: string, init: { signal?: AbortSignal } = {}) {
       return toolResult<{ article: PublicationArticleResponse<TMetadata> }>('publish_revision', { identifier, expectedDigest }, init.signal)
@@ -358,11 +357,12 @@ export function createPublicationClient<TMetadata extends Record<string, unknown
       )
     },
 
-    publishArticle(identifier: string, init: { signal?: AbortSignal } = {}) {
+    publishArticle(identifier: string, init: { signal?: AbortSignal; expectedDigest?: string } = {}) {
       return request<{ article: PublicationArticleResponse<TMetadata> }>(
         `/articles/${encodeURIComponent(identifier)}/publish`,
         {
           method: 'POST',
+          body: init.expectedDigest !== undefined ? JSON.stringify({ expectedDigest: init.expectedDigest }) : undefined,
           signal: init.signal,
         }
       )
