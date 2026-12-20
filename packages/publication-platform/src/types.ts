@@ -235,6 +235,11 @@ export type PublicationEvent = {
 }
 
 export interface PublicationStore {
+  /** Stored projections, when the adapter maintains them separately from articles. */
+  readIndexCards?(ids:string[]):Promise<Map<string,import('./catalog').PublicationCard|null>>
+  listDue?(at:string,limit:number):Promise<PublicationArticleRecord[]>
+  /** Publish the original and close the exact reviewed revision in a single transaction. */
+  publishRevisionIfMatches?(live:PublicationArticleRecord,draft:PublicationArticleRecord,replacement:PublicationArticleRecord,closed:PublicationArticleRecord,event:PublicationEvent):Promise<PublicationArticleRecord|null>
   listCatalog?(query: import('./catalog').CatalogQuery): Promise<import('./catalog').PublicationCatalog>
   listSitemap?(offset: number, limit: number): Promise<import('./catalog').PublicationLocation[]>
   listArticles(options?: PublicationArticleListOptions): Promise<PublicationArticleRecord[]>
@@ -316,6 +321,9 @@ export type LocalPublicationPlatformOptions = {
 }
 
 export type SupabasePublicationPlatformOptions = {
+  url?: string
+  serviceRoleKey?: string
+  fetch?: typeof globalThis.fetch
   adminAuthStore?: AdminAuthStore
 }
 

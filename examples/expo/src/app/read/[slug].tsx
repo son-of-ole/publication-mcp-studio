@@ -1,10 +1,11 @@
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { marked, type Token, type Tokens } from 'marked'
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Image,
   Linking,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,15 +17,22 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { usePublishedArticle } from '@publication-mcp-studio/react/reader'
 import { accent, configured, date, ink, origin, paper, publicLink, serif } from '@/reader'
 
-function Follow({ href, children }: { href?: string; children: ReactNode }) {
+function Follow({ href, children, internal }: { href?: string; children: ReactNode; internal?: boolean }) {
   const [failed, setFailed] = useState(false)
   if (!href) return <Text>{children}</Text>
+  const follow = () => {
+    if (internal && Platform.OS !== 'web' && origin) {
+      const url = new URL(href)
+      const next = /^\/publications\/([a-z0-9_-]+)\/?$/.exec(url.pathname)?.[1]
+      if (next && !url.hash && !url.search && url.origin === new URL(origin).origin) {
+        router.push({ pathname: '/read/[slug]', params: { slug: next } })
+        return
+      }
+    }
+    void Linking.openURL(href).catch(() => setFailed(true))
+  }
   return (
-    <Text
-      accessibilityRole="link"
-      style={styles.link}
-      onPress={() => Linking.openURL(href).catch(() => setFailed(true))}
-    >
+    <Text accessibilityRole="link" style={styles.link} onPress={follow}>
       {children}
       {failed ? ' (link unavailable)' : ''}
     </Text>
@@ -36,7 +44,7 @@ function inline(tokens: Token[], slug: string): ReactNode {
     if (token.type === 'br') return '\n'
     if (token.type === 'image' || token.type === 'link')
       return (
-        <Follow key={index} href={publicLink(token.href, slug)}>
+        <Follow internal key={index} href={publicLink(token.href, slug)}>
           {token.text || token.href}
         </Follow>
       )

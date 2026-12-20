@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { createPublicationAssetTools, PUBLICATION_ASSET_TOOLS, publicationAssetToolScope, readPublicationToken } from '@publication-mcp-studio/platform'
+import { editorialOptions } from '../../../publication-lib/editorial.js'
+import { EDITORIAL_TOOLS,editorialScope,editorialAction,createPublicationAssetTools, PUBLICATION_ASSET_TOOLS, publicationAssetToolScope, readPublicationToken } from '@publication-mcp-studio/platform'
 import { getPublicationPlatform } from '../../../publication-lib/publication-platform.js'
 import { createRevision, prepare, publishRevision } from '../../../publication-lib/publication-lifecycle.js'
 import path from 'node:path'
@@ -46,6 +47,7 @@ import {
 import type { Request, Response } from 'express'
 
 const PUBLICATION_MCP_TOOL_SCOPES: Record<string, string> = {
+  ...Object.fromEntries(EDITORIAL_TOOLS.map(tool=>[tool.name,editorialScope(tool.name)!])),
   ...Object.fromEntries(PUBLICATION_ASSET_TOOLS.map(tool => [tool.name, publicationAssetToolScope(tool.name)])),
   list_articles: 'articles:read',
   get_article: 'articles:read',
@@ -80,6 +82,7 @@ export const MCP_SERVER_NAME = 'publication-mcp-studio'
 
 export const TOOL_DEFINITIONS = [
   ...PUBLICATION_ASSET_TOOLS,
+  ...EDITORIAL_TOOLS,
   ...[
     { name: 'create_revision', description: 'Create a private working revision of a live article. Live content stays unchanged.' },
     { name: 'prepare_publication', description: 'Read the exact draft and digest for review before publication.' },
@@ -524,7 +527,7 @@ export async function handleMcpPost(req: Request, res: Response) {
         },
         serverInfo: {
           name: MCP_SERVER_NAME,
-          version: '0.4.0',
+          version: '1.0.0',
         },
       })
     }
@@ -544,7 +547,9 @@ export async function handleMcpPost(req: Request, res: Response) {
       const toolName = typeof params.name === 'string' ? params.name : ''
       const args = isRecord(params.arguments) ? params.arguments : {}
       assertToolScope(toolName, auth)
-      const structuredContent = await callTool(toolName, args, auth, auth.tokenId || readPublicationToken(req.headers))
+      const structuredContent = editorialScope(toolName)
+        ? await editorialAction(getPublicationPlatform(),toolName,args,auth,editorialOptions(req))
+        : await callTool(toolName, args, auth, auth.tokenId || readPublicationToken(req.headers))
 
       await recordPublicationAuditEvent({
         action: mapToolNameToAuditAction(toolName),
@@ -561,7 +566,7 @@ export async function handleMcpPost(req: Request, res: Response) {
         content: [
           {
             type: 'text',
-            text: toolName === 'list_articles' ? 'Article summaries are available in structuredContent.' : JSON.stringify(structuredContent),
+            text: editorialScope(toolName) ? 'Editorial results are available in structuredContent.' : toolName === 'list_articles' ? 'Article summaries are available in structuredContent.' : JSON.stringify(structuredContent),
           },
         ],
         structuredContent,
@@ -1079,6 +1084,7 @@ function getToolScope(toolName: string) {
 }
 
 function mapToolNameToAuditAction(toolName: string) {
+  if(editorialScope(toolName)) return toolName==='get_review'?'articles.read':'articles.update'
   switch (toolName) {
     case 'list_skills':
     case 'get_skill':

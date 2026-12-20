@@ -1,15 +1,12 @@
 import {
-  composePublicationMarkdown,
-  createEmptyPublicationMetadata,
   extractPublicationDocument,
   getPublicationPresentation,
-  normalizePublicationMetadata,
   type PublicationFrontmatter,
   type PublicationMetadata,
 } from './publications.js'
 import { getPublicationPlatform } from './publication-platform.js'
 import {
-  publicationEvent, alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
+  publicationEvent, publicationDocumentForWrite, slugifyPublicationTitle, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
   publishInitialArticle, requireDraftMutation, requirePublishable, publicationCursor, assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
 import type {
   PublicationArticleRecord,
@@ -260,7 +257,8 @@ export function serializePublicationArticle(
 ): PublicationArticleResponse {
   if (options.includeContent === false) return publicationSummary(article)
   const document = extractPublicationDocument(article.contentMarkdown, article.title)
-  const presentation = getPublicationPresentation(article.title, article.contentMarkdown, article.createdAt)
+  const presentation = getPublicationPresentation(article.title, article.contentMarkdown, typeof article.metadata.publishedAt==='string'?article.metadata.publishedAt:article.createdAt)
+  const { publicationReview,publicationHistory,publicationEpoch,...visibleMetadata }=article.metadata
 
   return {
     id: article.id,
@@ -270,7 +268,7 @@ export function serializePublicationArticle(
     createdAt: article.createdAt,
     updatedAt: article.updatedAt,
     ...articleFields({}, article.contentMarkdown, article),
-    metadata: { ...article.metadata, ...document.customFrontmatter },
+    metadata: { ...visibleMetadata, ...document.customFrontmatter },
     contentMarkdown: article.contentMarkdown,
     document,
     presentation,
@@ -316,24 +314,20 @@ export async function getPublicationArticle(identifier: string, includeContent =
 
 export async function createPublicationArticle(input: PublicationArticleMutationInput, actor?: PublicationAuthContext) {
   assertPublicationMutation(actor, null, input.status ?? 'draft')
-  const articleTitle = deriveArticleTitle(undefined, input)
-  const contentMarkdown = composeMarkdownForMutation(undefined, input, articleTitle)
-  const slug = normalizeRequestedSlug(input.slug, articleTitle)
+  const document=publicationDocumentForWrite(input)
+  const slug = normalizeRequestedSlug(input.slug, document.title)
   const now = new Date().toISOString()
   const payload: PublicationArticleRecord = {
     id: crypto.randomUUID(),
-    title: articleTitle,
+    ...document,
     slug,
-    contentMarkdown,
     metadata: {},
-    ...articleFields(input, contentMarkdown),
     status: input.status ?? 'draft',
     createdAt: now,
     updatedAt: now,
   }
 
   assertArticleSlug(slug)
-  payload.contentMarkdown = alignedMarkdown(input, contentMarkdown, payload)
   const platform = getPublicationPlatform()
   await validateMutation(platform, payload)
   const createdArticle = await platform.publicationStore.createArticle(payload,publicationEvent('create',actor))
@@ -348,20 +342,16 @@ export async function updatePublicationArticle(
 ) {
   const existingArticle = await findPublicationArticle(identifier)
   assertPublicationMutation(actor, existingArticle, input.status ?? existingArticle.status)
-  const nextTitle = deriveArticleTitle(existingArticle, input)
-  const contentMarkdown = composeMarkdownForMutation(existingArticle, input, nextTitle)
+  const document=publicationDocumentForWrite(input,existingArticle)
 
   const payload: PublicationArticleRecord = {
     ...existingArticle,
-    ...articleFields(input, contentMarkdown),
-    title: nextTitle,
-    slug: normalizeRequestedSlug(input.slug, nextTitle, existingArticle.slug),
-    contentMarkdown,
+    ...document,
+    slug: normalizeRequestedSlug(input.slug, document.title, existingArticle.slug),
     status: input.status ?? existingArticle.status,
     updatedAt: new Date().toISOString(),
   }
 
-  payload.contentMarkdown = alignedMarkdown(input, contentMarkdown, payload)
   const platform = getPublicationPlatform()
   await assertSlugChange(platform, existingArticle, payload.slug)
   await validateMutation(platform, payload)
@@ -371,12 +361,12 @@ export async function updatePublicationArticle(
 }
 
 function requireReview() {
-  return process.env.PUBLICATION_REQUIRE_REVIEW === 'true'
+  return process.env.PUBLICATION_REQUIRE_REVIEW === 'true' || process.env.PUBLICATION_REQUIRE_APPROVAL === 'true'
 }
 
 async function validateMutation(platform: ReturnType<typeof getPublicationPlatform>, article: PublicationArticleRecord) {
   if (article.status !== 'published') return
-  requireDraftMutation(article.status, requireReview())
+  requireDraftMutation(article.status, requireReview() || Boolean(article.metadata.publicationReview))
   await requirePublishable(article, article.slug, platform.mediaStore)
   article.metadata = { ...article.metadata, publishedAt: article.metadata.publishedAt ?? article.updatedAt, publicationEpoch: crypto.randomUUID() }
 }
@@ -384,23 +374,18 @@ async function validateMutation(platform: ReturnType<typeof getPublicationPlatfo
 export async function publishPublicationArticle(identifier: string, actor?: PublicationAuthContext, expectedDigest?: unknown) {
   assertPublicationPermission(actor, ['articles:publish'])
   const existingArticle = await findPublicationArticle(identifier)
-  const existingDocument = extractPublicationDocument(existingArticle.contentMarkdown, existingArticle.title)
-  const nextMetadata = {
-    ...existingDocument.metadata,
-    published: existingDocument.metadata.published || new Date().toISOString().slice(0, 10),
-  }
   const platform = getPublicationPlatform()
   const published = await publishInitialArticle(platform.publicationStore, existingArticle, {
     actor, media: platform.mediaStore, expectedDigest, requireReview: requireReview(),
-    contentMarkdown: composePublicationMarkdown(nextMetadata, existingDocument.body, existingDocument.customFrontmatter),
+    requireApproval:process.env.PUBLICATION_REQUIRE_APPROVAL==='true',stampDate:true,
   })
-  if (existingArticle.status === 'published') return serializePublicationArticle(published)
   return serializePublicationArticle(published)
 }
 
 export async function unpublishPublicationArticle(identifier: string, actor?: PublicationAuthContext) {
   assertPublicationPermission(actor, ['articles:publish'])
   const existing = await findPublicationArticle(identifier)
+  if (existing.status==='draft' && !existing.metadata.publicationReview) return serializePublicationArticle(existing)
   const draft = await updatePublicationIfUnchanged(getPublicationPlatform().publicationStore, existing, { status: 'draft', metadata: { ...existing.metadata, publicationEpoch: crypto.randomUUID() }, updatedAt: new Date().toISOString() },publicationEvent('unpublish',actor))
   return serializePublicationArticle(draft)
 }
@@ -461,108 +446,6 @@ async function findPublicationArticle(identifier: string) {
   return article
 }
 
-function deriveArticleTitle(
-  existingArticle: PublicationArticleRecord | undefined,
-  input: PublicationArticleMutationInput
-) {
-  const inlineTitle = input.title?.trim()
-
-  if (inlineTitle) {
-    return inlineTitle
-  }
-
-  if (input.metadata?.title?.trim()) {
-    return input.metadata.title.trim()
-  }
-
-  if (input.contentMarkdown?.trim()) {
-    const document = extractPublicationDocument(input.contentMarkdown, existingArticle?.title ?? '')
-    if (document.metadata.title.trim()) {
-      return document.metadata.title.trim()
-    }
-  }
-
-  if (existingArticle?.title?.trim()) {
-    return existingArticle.title.trim()
-  }
-
-  throw new PublicationApiError(400, 'article_title_missing', 'A title is required to create or update an article.')
-}
-
-function composeMarkdownForMutation(
-  existingArticle: PublicationArticleRecord | undefined,
-  input: PublicationArticleMutationInput,
-  title: string
-) {
-  if (input.contentMarkdown?.trim()) {
-    return input.contentMarkdown.trim()
-  }
-
-  const existingDocument = existingArticle
-    ? extractPublicationDocument(existingArticle.contentMarkdown, existingArticle.title)
-    : {
-        metadata: createEmptyPublicationMetadata(title),
-        customFrontmatter: {} as PublicationFrontmatter,
-        body: '',
-      }
-
-  const promotedFrontmatter = input.customFrontmatter
-    ? promoteKnownMetadataFromFrontmatter(input.customFrontmatter)
-    : { metadata: undefined, customFrontmatter: undefined }
-
-  const mergedMetadata = normalizePublicationMetadata({
-    ...existingDocument.metadata,
-    ...(promotedFrontmatter.metadata ?? {}),
-    ...(input.metadata ?? {}),
-    title,
-  })
-
-  const mergedBody = input.body ?? existingDocument.body
-  const mergedFrontmatter = {
-    ...existingDocument.customFrontmatter,
-    ...(promotedFrontmatter.customFrontmatter ?? input.customFrontmatter ?? {}),
-  }
-
-  return composePublicationMarkdown(mergedMetadata, mergedBody, mergedFrontmatter)
-}
-
-function promoteKnownMetadataFromFrontmatter(frontmatter: PublicationFrontmatter) {
-  const metadataPatch: Partial<PublicationMetadata> = {}
-  const remainingFrontmatter: PublicationFrontmatter = {}
-  const extracted = extractPublicationDocument(`---\n${serializeFrontmatter(frontmatter)}\n---`, '')
-
-  for (const [key, value] of Object.entries(extracted.metadata)) {
-    if (Array.isArray(value)) {
-      if (value.length > 0) {
-        ;(metadataPatch as Record<string, string | string[]>)[key] = value
-      }
-    } else if (value.trim()) {
-      ;(metadataPatch as Record<string, string | string[]>)[key] = value
-    }
-  }
-
-  for (const [key, value] of Object.entries(extracted.customFrontmatter)) {
-    remainingFrontmatter[key] = value
-  }
-
-  return {
-    metadata: Object.keys(metadataPatch).length > 0 ? metadataPatch : undefined,
-    customFrontmatter: Object.keys(remainingFrontmatter).length > 0 ? remainingFrontmatter : {},
-  }
-}
-
-function serializeFrontmatter(frontmatter: PublicationFrontmatter) {
-  return Object.entries(frontmatter)
-    .map(([key, value]) => {
-      if (Array.isArray(value)) {
-        return `${key}:\n${value.map((entry) => `  - ${JSON.stringify(entry)}`).join('\n')}`
-      }
-
-      return `${key}: ${JSON.stringify(value)}`
-    })
-    .join('\n')
-}
-
 function normalizeRequestedSlug(requestedSlug: string | undefined, title: string, fallbackSlug?: string) {
   const slugSource = requestedSlug?.trim() || fallbackSlug?.trim() || slugifyPublicationTitle(title)
 
@@ -573,15 +456,7 @@ function normalizeStringArray(value: unknown[]) {
   return [...new Set(value.map((entry) => String(entry).trim()).filter(Boolean))]
 }
 
-export function slugifyPublicationTitle(value: string) {
-  const slug = value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '')
-
-  return slug || 'untitled-publication'
-}
+export {slugifyPublicationTitle}
 
 function hasRequiredScopes(authContext: PublicationAuthContext, requiredScopes: PublicationTokenScope[]) {
   if (requiredScopes.length === 0 || authContext.scopes.includes('*')) {

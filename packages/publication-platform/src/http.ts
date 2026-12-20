@@ -1,31 +1,42 @@
+import { handleReviewRequest } from './review-http'
+import type { EditorialOptions } from './editorial'
 import { parsePublicationTags, publicationCursor } from './pagination'
-import { alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, requirePublishable, publicationMetadataForWrite, publicationSummary } from './article'
-import { publicationEvent, assertPublicationMutation, publishInitialArticle, requireDraftMutation, updatePublicationIfUnchanged } from './lifecycle'
+import {
+  publicationDocumentForWrite,
+  slugifyPublicationTitle,
+  assertArticleSlug,
+  assertSlugChange,
+  requirePublishable,
+  publicationMetadataForWrite,
+  publicationSummary,
+} from './article'
+import {
+  publicationEvent,
+  assertPublicationMutation,
+  publishInitialArticle,
+  requireDraftMutation,
+  updatePublicationIfUnchanged,
+} from './lifecycle'
 import { PUBLICATION_JSON_LIMIT, readPublicationJson } from './limits'
 import { executePublicationMcp } from './mcp'
 import { randomUUID } from 'node:crypto'
 import { createPublicationAssetTools } from './assets'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { PublicationApiError } from './errors'
-import {
-  authenticatePublicationRequest,
-  issuePublicationToken,
-  readPublicationToken,
-} from './auth'
+import { authenticatePublicationRequest, issuePublicationToken, readPublicationToken } from './auth'
 import {
   PUBLICATION_MCP_TOOL_SCOPES,
   PUBLICATION_TOKEN_SCOPES,
   type PublicationTokenScope,
 } from './token-scopes'
-import type {
-  PublicationArticleRecord,
-  PublicationPlatform,
-} from './types'
+import type { PublicationArticleRecord, PublicationPlatform } from './types'
 
 export type PublicationFetchHandlerOptions = {
   platform: PublicationPlatform
   basePath?: string
   requireReview?: boolean
+  requireApproval?: boolean
+  editorial?: EditorialOptions
   tokenSecrets?: string[]
   staticTokens?: string[]
 }
@@ -44,6 +55,15 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         return json({}, 200)
       }
 
+      const editorial = { reviewUrl: new URL(basePath + '/review', request.url).href, ...options.editorial }
+      if (/^\/reviews?(?:[./]|$)/.test(routePath)) {
+        return await handleReviewRequest(request, routePath, {
+          ...editorial,
+          platform: options.platform,
+          authenticate: (scopes) => authenticate(request, scopes),
+        })
+      }
+
       if ((routePath === '/health' || routePath === '/mcp/health') && request.method === 'GET') {
         return json({ ok: true, adapter: options.platform.kind })
       }
@@ -60,7 +80,11 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         const password = typeof body.password === 'string' ? body.password : ''
 
         if (!options.platform.adminAuthStore.signInWithPassword) {
-          throw new PublicationApiError(501, 'password_auth_unavailable', 'This platform does not implement password admin auth.')
+          throw new PublicationApiError(
+            501,
+            'password_auth_unavailable',
+            'This platform does not implement password admin auth.',
+          )
         }
 
         const user = await options.platform.adminAuthStore.signInWithPassword({ email, password })
@@ -72,20 +96,27 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         })
         const [secret] = options.tokenSecrets ?? []
         if (!secret) {
-          throw new PublicationApiError(500, 'publication_api_secret_missing', 'A token secret is required to issue admin tokens.')
+          throw new PublicationApiError(
+            500,
+            'publication_api_secret_missing',
+            'A token secret is required to issue admin tokens.',
+          )
         }
 
-        return json({
-          user,
-          token: issuePublicationToken({
-            tokenId: tokenRecord.id,
-            label: tokenRecord.label,
-            scopes: tokenRecord.scopes,
-            secret,
-            issuedAt: tokenRecord.issuedAt,
-            expiresAt: tokenRecord.expiresAt,
-          }),
-        }, 201)
+        return json(
+          {
+            user,
+            token: issuePublicationToken({
+              tokenId: tokenRecord.id,
+              label: tokenRecord.label,
+              scopes: tokenRecord.scopes,
+              secret,
+              issuedAt: tokenRecord.issuedAt,
+              expiresAt: tokenRecord.expiresAt,
+            }),
+          },
+          201,
+        )
       }
 
       if (routePath === '/tokens' && request.method === 'GET') {
@@ -96,7 +127,9 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
       const tokenRevokeMatch = /^\/tokens\/([^/]+)\/revoke$/.exec(routePath)
       if (tokenRevokeMatch && request.method === 'POST') {
         await authenticate(request, ['tokens:write'])
-        return json({ token: await options.platform.tokenStore.revokeTokenRecord(decodeURIComponent(tokenRevokeMatch[1])) })
+        return json({
+          token: await options.platform.tokenStore.revokeTokenRecord(decodeURIComponent(tokenRevokeMatch[1])),
+        })
       }
 
       if (routePath === '/articles' && request.method === 'GET') {
@@ -110,14 +143,22 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           offset: parseOffset(url.searchParams.get('offset')),
           cursor: url.searchParams.get('cursor') ?? undefined,
         })
-        const total = await options.platform.publicationStore.countArticles?.({
-          status: parseStatus(url.searchParams.get('status')),
-          search: url.searchParams.get('search') ?? undefined,
-          category: url.searchParams.get('category') ?? undefined,
-          tags: parsePublicationTags(url.searchParams),
-        }) ?? articles.length
+        const total =
+          (await options.platform.publicationStore.countArticles?.({
+            status: parseStatus(url.searchParams.get('status')),
+            search: url.searchParams.get('search') ?? undefined,
+            category: url.searchParams.get('category') ?? undefined,
+            tags: parsePublicationTags(url.searchParams),
+          })) ?? articles.length
         const nextCursor = publicationCursor(articles.at(-1))
-        return json({ articles: url.searchParams.get('includeContent') === 'true' ? articles : articles.map(publicationSummary), count: total, total, pageSize: articles.length, nextCursor })
+        return json({
+          articles:
+            url.searchParams.get('includeContent') === 'true' ? articles : articles.map(publicationSummary),
+          count: total,
+          total,
+          pageSize: articles.length,
+          nextCursor,
+        })
       }
 
       if (routePath === '/articles' && request.method === 'POST') {
@@ -125,35 +166,35 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         const body = await readJson(request)
         assertPublicationMutation(actor, null, body.status === 'published' ? 'published' : 'draft')
         const now = new Date().toISOString()
+        const document = publicationDocumentForWrite(body)
         const article: PublicationArticleRecord = {
-          id: typeof body.id === 'string' ? body.id : randomUUID(),
-          title: requireString(body.title, 'title'),
-          slug: requireString(body.slug, 'slug'),
-          contentMarkdown: typeof body.contentMarkdown === 'string'
-            ? body.contentMarkdown
-            : typeof body.content_markdown === 'string'
-              ? body.content_markdown
-              : typeof body.body === 'string' ? body.body : '',
+          id: randomUUID(),
+          ...document,
+          slug:
+            body.slug === undefined
+              ? slugifyPublicationTitle(document.title)
+              : requireString(body.slug, 'slug'),
           metadata: publicationMetadataForWrite(isRecord(body.metadata) ? body.metadata : {}),
-          category: null, tags: [],
           status: body.status === 'published' ? 'published' : 'draft',
-          createdAt: typeof body.createdAt === 'string'
-            ? body.createdAt
-            : typeof body.created_at === 'string' ? body.created_at : now,
-          updatedAt: typeof body.updatedAt === 'string'
-            ? body.updatedAt
-            : typeof body.updated_at === 'string' ? body.updated_at : now,
+          createdAt: now,
+          updatedAt: now,
         }
         assertArticleSlug(article.slug)
-        Object.assign(article, articleFields(body, article.contentMarkdown))
-        article.contentMarkdown = alignedMarkdown(body, article.contentMarkdown, article)
         if (article.status === 'published') {
-          requireDraftMutation(article.status, Boolean(options.requireReview))
+          requireDraftMutation(article.status, Boolean(options.requireReview || options.requireApproval))
           await requirePublishable(article, article.slug, options.platform.mediaStore)
           article.metadata.publishedAt = now
           article.metadata.publicationEpoch = randomUUID()
         }
-        return json({ article: await options.platform.publicationStore.createArticle(article, publicationEvent('create',actor)) }, 201)
+        return json(
+          {
+            article: await options.platform.publicationStore.createArticle(
+              article,
+              publicationEvent('create', actor),
+            ),
+          },
+          201,
+        )
       }
 
       const articleActionMatch = /^\/articles\/([^/]+)\/(publish|unpublish)$/.exec(routePath)
@@ -167,24 +208,42 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         if (articleActionMatch[2] === 'publish') {
           const body = request.body ? await readJson(request) : {}
           const article = await publishInitialArticle(options.platform.publicationStore, existing, {
-            actor, expectedDigest: body.expectedDigest, requireReview: options.requireReview, media: options.platform.mediaStore,
+            actor,
+            expectedDigest: body.expectedDigest,
+            requireReview: options.requireReview || options.requireApproval,
+            requireApproval: options.requireApproval,
+            media: options.platform.mediaStore,
           })
           return json({ article })
         }
-        if (existing.status === 'draft') return json({ article: existing })
-        return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, {
-          status: 'draft', metadata: { ...existing.metadata, publicationEpoch: randomUUID() }, updatedAt: new Date().toISOString(),
-        },publicationEvent('unpublish',actor)) })
+        if (existing.status === 'draft' && !existing.metadata.publicationReview)
+          return json({ article: existing })
+        return json({
+          article: await updatePublicationIfUnchanged(
+            options.platform.publicationStore,
+            existing,
+            {
+              status: 'draft',
+              metadata: { ...existing.metadata, publicationEpoch: randomUUID() },
+              updatedAt: new Date().toISOString(),
+            },
+            publicationEvent('unpublish', actor),
+          ),
+        })
       }
 
       const articleMatch = /^\/articles\/([^/]+)$/.exec(routePath)
       if (articleMatch && request.method === 'GET') {
         await authenticate(request, ['articles:read'])
-        const article = await options.platform.publicationStore.getArticleByIdentifier(decodeURIComponent(articleMatch[1]))
+        const article = await options.platform.publicationStore.getArticleByIdentifier(
+          decodeURIComponent(articleMatch[1]),
+        )
         if (!article) {
           throw new PublicationApiError(404, 'article_not_found', 'Article not found.')
         }
-        return json({ article: url.searchParams.get('includeContent') === 'false' ? publicationSummary(article) : article })
+        return json({
+          article: url.searchParams.get('includeContent') === 'false' ? publicationSummary(article) : article,
+        })
       }
 
       if (articleMatch && request.method === 'PATCH') {
@@ -195,35 +254,50 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           throw new PublicationApiError(404, 'article_not_found', 'Article not found.')
         }
         const body = await readJson(request)
-        assertPublicationMutation(actor, existing, body.status === 'published' ? 'published' : existing.status)
+        assertPublicationMutation(
+          actor,
+          existing,
+          body.status === 'published' ? 'published' : existing.status,
+        )
         const updates: PublicationArticleRecord = {
           ...existing,
-          title: typeof body.title === 'string' ? body.title : existing.title,
-          slug: typeof body.slug === 'string' ? body.slug : existing.slug,
-          contentMarkdown: typeof body.contentMarkdown === 'string'
-            ? body.contentMarkdown
-            : typeof body.content_markdown === 'string'
-              ? body.content_markdown
-              : typeof body.body === 'string' ? body.body : existing.contentMarkdown,
-          metadata: publicationMetadataForWrite({ ...existing.metadata, ...(isRecord(body.metadata) ? body.metadata : {}) }, existing),
+          ...publicationDocumentForWrite(body, existing),
+          slug: body.slug === undefined ? existing.slug : requireString(body.slug, 'slug'),
+          metadata: publicationMetadataForWrite(
+            { ...existing.metadata, ...(isRecord(body.metadata) ? body.metadata : {}) },
+            existing,
+          ),
           status: body.status === 'published' || body.status === 'draft' ? body.status : existing.status,
           updatedAt: new Date().toISOString(),
         }
         await assertSlugChange(options.platform, existing, updates.slug)
-        Object.assign(updates, articleFields(body, updates.contentMarkdown, existing))
-        updates.contentMarkdown = alignedMarkdown(body, updates.contentMarkdown, updates)
         if (updates.status === 'published') {
-          requireDraftMutation(updates.status, Boolean(options.requireReview))
+          if (existing.metadata.publicationReview)
+            throw new PublicationApiError(
+              409,
+              'approval_required',
+              'Publish the approved draft by its digest.',
+            )
+          requireDraftMutation(updates.status, Boolean(options.requireReview || options.requireApproval))
           await requirePublishable(updates, updates.slug, options.platform.mediaStore)
           updates.metadata.publishedAt ??= updates.updatedAt
           updates.metadata.publicationEpoch = randomUUID()
         }
-        return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, updates, publicationEvent('update',actor)) })
+        return json({
+          article: await updatePublicationIfUnchanged(
+            options.platform.publicationStore,
+            existing,
+            updates,
+            publicationEvent('update', actor),
+          ),
+        })
       }
 
       if (articleMatch && request.method === 'DELETE') {
         await authenticate(request, ['articles:delete'])
-        const existing = await options.platform.publicationStore.getArticleByIdentifier(decodeURIComponent(articleMatch[1]))
+        const existing = await options.platform.publicationStore.getArticleByIdentifier(
+          decodeURIComponent(articleMatch[1]),
+        )
         if (!existing) {
           throw new PublicationApiError(404, 'article_not_found', 'Article not found.')
         }
@@ -235,20 +309,38 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         const payload = await readJson(request)
         rpcId = payload.id ?? null
         return await executePublicationMcp(payload, {
+          editorial,
+          requireApproval: options.requireApproval,
           platform: options.platform,
-          authenticate: scopes => authenticate(request, scopes),
-          assets: (name, args, actor) => assets(name, args, actor, actor.tokenId || readPublicationToken(request.headers)),
-          rest: (path, method, body) => publicationFetchHandler(new Request(new URL(`${basePath}${path}`, request.url), { method, headers: request.headers, body: body === undefined ? undefined : JSON.stringify(body) })),
+          authenticate: (scopes) => authenticate(request, scopes),
+          assets: (name, args, actor) =>
+            assets(name, args, actor, actor.tokenId || readPublicationToken(request.headers)),
+          rest: (path, method, body) =>
+            publicationFetchHandler(
+              new Request(new URL(`${basePath}${path}`, request.url), {
+                method,
+                headers: request.headers,
+                body: body === undefined ? undefined : JSON.stringify(body),
+              }),
+            ),
         })
       }
 
-      throw new PublicationApiError(404, 'route_not_found', `No publication route matched ${request.method} ${routePath}.`)
+      throw new PublicationApiError(
+        404,
+        'route_not_found',
+        `No publication route matched ${request.method} ${routePath}.`,
+      )
     } catch (error) {
       if (rpcId !== undefined) {
         const status = error instanceof PublicationApiError ? error.status : 500
         const code = error instanceof PublicationApiError ? error.code : 'internal_error'
-        const message = status < 500 && error instanceof Error ? error.message : 'Publication service unavailable.'
-        return json({jsonrpc: '2.0', id: rpcId, error: {code: -32000, message, data: {code, status}}}, status)
+        const message =
+          status < 500 && error instanceof Error ? error.message : 'Publication service unavailable.'
+        return json(
+          { jsonrpc: '2.0', id: rpcId, error: { code: -32000, message, data: { code, status } } },
+          status,
+        )
       }
       return errorResponse(error)
     }
@@ -379,7 +471,8 @@ async function readIncomingBody(req: IncomingMessage) {
   let bytes = 0
   for await (const chunk of req) {
     bytes += Buffer.byteLength(chunk)
-    if (bytes > PUBLICATION_JSON_LIMIT) throw new PublicationApiError(413, 'payload_too_large', 'Request body too large.')
+    if (bytes > PUBLICATION_JSON_LIMIT)
+      throw new PublicationApiError(413, 'payload_too_large', 'Request body too large.')
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
   }
   return Buffer.concat(chunks)
@@ -407,13 +500,19 @@ function corsHeaders() {
 
 function errorResponse(error: unknown) {
   if (error instanceof PublicationApiError) {
-    return json({ error: error.status >= 500 ? 'Publication service unavailable' : error.message, code: error.code }, error.status)
+    return json(
+      { error: error.status >= 500 ? 'Publication service unavailable' : error.message, code: error.code },
+      error.status,
+    )
   }
 
-  return json({
-    error: 'Publication service unavailable',
-    code: 'internal_error',
-  }, 500)
+  return json(
+    {
+      error: 'Publication service unavailable',
+      code: 'internal_error',
+    },
+    500,
+  )
 }
 
 const STATIC_ADMIN_HTML = `<!doctype html>

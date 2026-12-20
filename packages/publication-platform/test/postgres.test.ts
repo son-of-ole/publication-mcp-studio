@@ -4,6 +4,10 @@ import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import {
+  editorialAction,
+  runDuePublications,
+  createPublicationRevision,
+  publicationContentDigest,
   createNeonPublicationPlatform,
   NEON_PUBLICATION_SCHEMA_SQL,
   publicationCursor,
@@ -81,6 +85,27 @@ test('Postgres schema, Neon queries, Supabase RPC, pagination and history rollba
   assert.equal(catalog.articles.length, 1)
   assert.ok(JSON.stringify(catalog).length < 1500)
   assert.equal((await store.listSitemap!(0, 100)).length, 2)
+  const publisher = { ...actor, scopes: ['*' as const] }
+  const revision = await createPublicationRevision(store, live.id, publisher)
+  const updated = await store.updateArticle(revision.id, { contentMarkdown: 'A new edition' })
+  const expectedDigest = publicationContentDigest(updated)
+  const at = { now: () => new Date('2026-12-08T12:00:00Z') }
+  const act = (name: string, params = {}) =>
+    editorialAction(platform, name, { identifier: updated.id, expectedDigest, ...params }, publisher, at)
+  await act('request_review')
+  await act('decide_review', { decision: 'approved' })
+  await act('schedule_publication', { scheduledFor: '2026-12-09T00:00:00Z' })
+  const due = { now: () => new Date('2026-12-09T00:00:00Z') }
+  await db.exec(
+    "ALTER TABLE public.publication_article_versions ADD CONSTRAINT fail_revision CHECK (source_action <> 'revision.publish')",
+  )
+  await assert.rejects(runDuePublications(platform, due), /fail_revision/)
+  assert.equal((await store.getArticleByIdentifier(live.id))?.contentMarkdown, article.contentMarkdown)
+  assert.equal((await store.listDue!(due.now().toISOString(), 1)).length, 1)
+  await db.exec('ALTER TABLE public.publication_article_versions DROP CONSTRAINT fail_revision')
+  assert.equal((await runDuePublications(platform, due))[0]?.status, 'published')
+  assert.equal((await store.getArticleByIdentifier(live.id))?.contentMarkdown, 'A new edition')
+  assert.equal((await store.listDue!(due.now().toISOString(), 1)).length, 0)
   const columns = {
     id: other.id,
     title: other.title,

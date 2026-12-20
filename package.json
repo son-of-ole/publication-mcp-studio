@@ -15,9 +15,11 @@
     "engine:backup": "node scripts/engine-backup.mjs backup",
     "engine:restore": "node scripts/engine-backup.mjs restore",
     "verify:sdk": "node scripts/verify-sdk-release.mjs",
-    "verify:browser": "node scripts/verify-reader-browser.mjs",
+    "verify:browser": "node scripts/verify-reader-browser.mjs && node scripts/verify-editorial-browser.mjs",
     "verify:performance": "node scripts/verify-reader-performance.mjs",
-    "verify:expo": "node scripts/verify-expo.mjs"
+    "verify:expo": "node scripts/verify-expo.mjs",
+    "verify:database": "node scripts/verify-database.mjs",
+    "verify:recovery": "node scripts/verify-recovery.mjs"
   },
   "private": true,
   "devDependencies": {

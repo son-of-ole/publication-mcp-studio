@@ -24,7 +24,7 @@ import type {
   TokenStore,
 } from './types'
 
-const localStateMutationQueues = new Map<string, Promise<void>>()
+import {withLocalPublicationLock} from './local-lock'
 
 type LocalState = {
   articles: PublicationArticleRecord[]
@@ -112,10 +112,6 @@ function normalizeIdentifier(identifier: string) {
   return identifier.trim()
 }
 
-function isUuid(identifier: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identifier)
-}
-
 function filterArticles(
   articles: PublicationArticleRecord[],
   options: PublicationArticleListOptions = {}
@@ -199,8 +195,13 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
 
   async function writeLocalState(state: LocalState) {
     const tempFile = `${localStateFile}.${process.pid}.${randomUUID()}.tmp`
-    await writeFile(tempFile, JSON.stringify(state, null, 2), { mode: 0o600 })
-    await rename(tempFile, localStateFile)
+    try{
+      await writeFile(tempFile, JSON.stringify(state, null, 2), { mode: 0o600, flag:'wx',flush:true })
+      await rename(tempFile, localStateFile)
+    }catch(error){
+      await unlink(tempFile).catch(()=>{})
+      throw error
+    }
   }
 
   async function ensureLocalState() {
@@ -236,27 +237,19 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
   }
 
   async function updateLocalState<T>(updater: (state: LocalState) => Promise<T> | T) {
-    const queuedMutation = (localStateMutationQueues.get(localStateFile) ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(async () => {
-        const state = await ensureLocalState()
-        const result = await updater(state)
-        await writeLocalState(state)
-        return result
-      })
-
-    localStateMutationQueues.set(
-      localStateFile,
-      queuedMutation.then(() => undefined, () => undefined)
-    )
-
-    return queuedMutation
+    await mkdir(localStateDir,{recursive:true,mode:0o700})
+    return withLocalPublicationLock(localStateDir,async()=>{
+      const state = await ensureLocalState()
+      const result = await updater(state)
+      await writeLocalState(state)
+      return result
+    })
   }
 
   function snapshot(state: LocalState, article: PublicationArticleRecord, event?: PublicationEvent) {
     if (!event) return
     const previous = state.versions.reduce((max, version) => version.articleId === article.id ? Math.max(max,version.versionNumber) : max,0)
-    const {publicationReview, ...articleMetadata} = article.metadata
+    const {publicationReview,publicationHistory, ...articleMetadata} = article.metadata
     state.versions.unshift({
       ...event, id: randomUUID(), articleId: article.id, versionNumber: previous+1,
       title: article.title, slug: article.slug, contentMarkdown: article.contentMarkdown, status: article.status,
@@ -282,6 +275,23 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
   }
 
   const publicationStore: PublicationStore = {
+    async listDue(at,limit) {
+      const state=await ensureLocalState()
+      const when=(article:PublicationArticleRecord)=>(article.metadata.publicationReview as {scheduledFor?:string}|undefined)?.scheduledFor
+      return state.articles.filter(a=>a.status==='draft'&&when(a)&&when(a)!<=at).sort((a,b)=>when(a)!.localeCompare(when(b)!)).slice(0,limit)
+    },
+    async publishRevisionIfMatches(live,draft,replacement,closed,event) {
+      return updateLocalState(state=>{
+        const current=state.articles.find(a=>a.id===live.id)
+        const revision=state.articles.find(a=>a.id===draft.id)
+        if(!current||!revision||publicationContentDigest(current,true)!==publicationContentDigest(live,true)||
+          publicationContentDigest(revision,true)!==publicationContentDigest(draft,true)) return null
+        Object.assign(current,replacement)
+        Object.assign(revision,closed)
+        snapshot(state,current,event)
+        return current
+      })
+    },
     async listCatalog(query) {
       return structuredClone(filterCatalog(await catalogCards(), query))
     },
@@ -311,9 +321,9 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
       }
 
       return (
-        state.articles.find((article) =>
-          isUuid(cleanIdentifier) ? article.id === cleanIdentifier : article.slug === cleanIdentifier
-        ) ?? null
+        state.articles.find(article=>article.id===cleanIdentifier)
+        ?? state.articles.find(article=>article.slug===cleanIdentifier)
+        ?? null
       )
     },
 

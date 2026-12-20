@@ -197,8 +197,8 @@ export function createExpressSupabasePublicationAdminAuthStore(options: {
       if (!allowedIds.length) return null
       if (!bearer && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) assertSameOrigin(req)
 
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+      const supabaseUrl = process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+      const supabaseAnonKey = process.env.SUPABASE_ANON_KEY?.trim() || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
       if (!options.verifyUser && (!supabaseUrl || !supabaseAnonKey)) return null
 
       const user = options.verifyUser ? await options.verifyUser(token) : (await createClient(supabaseUrl!, supabaseAnonKey!).auth.getUser(token)).data.user

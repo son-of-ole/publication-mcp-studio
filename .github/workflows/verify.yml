@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,6 +22,19 @@ jobs:
       - run: pnpm test
       - run: node packages/publication-platform/scripts/verify-tarball.mjs
       - run: pnpm verify:sdk
+      - run: pnpm verify:recovery
+      - name: Check PostgreSQL and PostgREST adapters in a temporary database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/publication-db-tools"
+          cd "$RUNNER_TEMP/publication-db-tools"
+          curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz -o postgrest.tar.xz
+          echo 'b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac  postgrest.tar.xz' | sha256sum -c -
+          tar -xJf postgrest.tar.xz
+          export PATH="$PWD:$(pg_config --bindir):$PATH"
+          cd "$GITHUB_WORKSPACE"
+          pnpm verify:database
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm verify:browser
       - run: pnpm verify:performance

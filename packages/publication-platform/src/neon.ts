@@ -1,3 +1,4 @@
+import { articleRecordToColumns } from './columns'
 import { publicationCard } from './catalog'
 import type { PublicationCatalog } from './catalog'
 import { articleTimestamp, parsePublicationCursor } from './pagination'
@@ -45,8 +46,8 @@ CREATE TABLE IF NOT EXISTS public.articles (
   category text NULL,
   tags text[] NOT NULL DEFAULT '{}',
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 ALTER TABLE public.articles
@@ -69,7 +70,7 @@ CREATE TABLE IF NOT EXISTS public.publication_api_audit_log (
   article_slug text NULL,
   status text NOT NULL DEFAULT 'success',
   metadata jsonb NULL,
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+  created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.publication_api_tokens (
@@ -88,8 +89,8 @@ CREATE TABLE IF NOT EXISTS public.publication_api_tokens (
   last_used_at timestamp with time zone NULL,
   last_used_route text NULL,
   last_used_method text NULL,
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 ALTER TABLE public.publication_api_tokens
@@ -111,7 +112,7 @@ CREATE TABLE IF NOT EXISTS public.publication_article_versions (
   actor_label text NULL,
   actor_type text NULL,
   metadata jsonb NULL,
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
   UNIQUE(article_id, version_number)
 );
 
@@ -125,8 +126,8 @@ CREATE TABLE IF NOT EXISTS public.publication_media_assets (
   kind text NOT NULL CHECK (kind IN ('image', 'video', 'audio', 'document', 'other')),
   article_slug text NOT NULL,
   embed_markdown text NOT NULL DEFAULT '',
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE OR REPLACE FUNCTION update_modified_column()
@@ -137,10 +138,25 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
+CREATE OR REPLACE FUNCTION public.publication_article_time_v1()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $time$
+BEGIN
+    -- Editorial notes and index repairs never change an edition's modification date.
+    IF NEW.publication_event->>'sourceAction' = 'index.rebuild' OR
+       (NEW.title = OLD.title AND NEW.slug = OLD.slug AND NEW.content_markdown = OLD.content_markdown
+         AND NEW.status = OLD.status AND NEW.tags = OLD.tags AND NEW.category IS NOT DISTINCT FROM OLD.category
+         AND NEW.metadata-'publicationReview'-'publicationHistory' = OLD.metadata-'publicationReview'-'publicationHistory') THEN
+      NEW.updated_at = OLD.updated_at;
+    ELSIF NEW.updated_at = OLD.updated_at THEN
+      NEW.updated_at = now();
+    END IF;
+    RETURN NEW;
+END;
+$time$;
 DROP TRIGGER IF EXISTS update_articles_modtime ON public.articles;
 CREATE TRIGGER update_articles_modtime
   BEFORE UPDATE ON public.articles
-  FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
+  FOR EACH ROW EXECUTE FUNCTION public.publication_article_time_v1();
 
 DROP TRIGGER IF EXISTS update_publication_api_tokens_modtime ON public.publication_api_tokens;
 CREATE TRIGGER update_publication_api_tokens_modtime
@@ -172,7 +188,7 @@ BEGIN
       NEW.publication_event->>'sourceAction', NEW.title, NEW.slug, NEW.content_markdown,
       NEW.status, NEW.publication_event->>'actorLabel', NEW.publication_event->>'actorType',
       coalesce(NEW.publication_event->'metadata','{}'::jsonb) ||
-        jsonb_build_object('articleMetadata',NEW.metadata-'publicationReview','category',NEW.category,'tags',NEW.tags)
+        jsonb_build_object('articleMetadata',NEW.metadata-'publicationReview'-'publicationHistory','category',NEW.category,'tags',NEW.tags)
     );
   END IF;
   RETURN NEW;
@@ -197,6 +213,28 @@ RETURNS SETOF public.articles LANGUAGE sql VOLATILE SECURITY INVOKER SET search_
   RETURNING a.*;
 $update$;
 REVOKE EXECUTE ON FUNCTION public.publication_update_v1(jsonb,jsonb) FROM PUBLIC;
+
+-- Lock both editions before committing the live snapshot. A stale review,
+-- concurrent cancel, edit or withdrawal returns no row and changes neither.
+CREATE OR REPLACE FUNCTION public.publication_revision_v1(original jsonb, revision jsonb, replacement jsonb, retired jsonb)
+RETURNS SETOF public.articles LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = '' AS $revision$
+BEGIN
+  PERFORM a.id FROM public.articles a, jsonb_populate_record(null::public.articles,revision) r
+    WHERE a.id=r.id AND a.status='draft' AND a.title=r.title AND a.slug=r.slug
+      AND a.content_markdown=r.content_markdown AND a.metadata=r.metadata
+      AND a.tags=r.tags AND a.category IS NOT DISTINCT FROM r.category
+    FOR UPDATE OF a;
+  IF NOT FOUND THEN RETURN; END IF;
+  RETURN QUERY SELECT changed.* FROM public.publication_update_v1(original,replacement) AS changed;
+  IF NOT FOUND THEN RETURN; END IF;
+  PERFORM id FROM public.publication_update_v1(revision,retired);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Revision changed during publication'; END IF;
+  RETURN;
+END;
+$revision$;
+REVOKE EXECUTE ON FUNCTION public.publication_revision_v1(jsonb,jsonb,jsonb,jsonb) FROM PUBLIC;
+CREATE INDEX IF NOT EXISTS articles_due_idx ON public.articles ((metadata->'publicationReview'->>'scheduledFor'))
+  WHERE status='draft' AND (metadata->'publicationReview'->>'scheduledFor') IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION public.publication_catalog_v1(filters jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $catalog$
@@ -555,10 +593,6 @@ function normalizeMediaRow(row: Record<string, unknown>): PublicationMediaAsset 
   }
 }
 
-function arraySql(value: string[]) {
-  return value.length > 0 ? 'string_to_array($PARAM, \',\')::text[]' : 'ARRAY[]::text[]'
-}
-
 function uniqueTextArray(value: unknown) {
   if (!Array.isArray(value)) {
     return []
@@ -645,13 +679,9 @@ function createS3Client(options: NonNullable<NeonPublicationPlatformOptions['med
 }
 
 function replaceParam(sql: string, value: string[], params: unknown[]) {
-  const expression = arraySql(value)
-  if (expression.includes('$PARAM')) {
-    params.push(value.join(','))
-    return sql.replace('$ARRAY', expression.replace('$PARAM', `$${params.length}`))
-  }
-
-  return sql.replace('$ARRAY', expression)
+  if(!value.length)return sql.replace('$ARRAY','ARRAY[]::text[]')
+  params.push(JSON.stringify(value))
+  return sql.replace('$ARRAY',`ARRAY(SELECT jsonb_array_elements_text($${params.length}::jsonb))`)
 }
 
 export function createNeonPublicationPlatform(
@@ -691,6 +721,21 @@ export function createNeonPublicationPlatform(
   }
 
   const publicationStore: PublicationStore = {
+    async readIndexCards(ids) {
+      const rows=await queryRows(sql,'SELECT id::text AS id,publication_card FROM articles WHERE id IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)',[JSON.stringify(ids)])
+      return new Map(rows.map(row=>[String(row.id),row.publication_card as import('./catalog').PublicationCard|null]))
+    },
+    async listDue(at,limit) {
+      const rows=await queryRows(sql,`SELECT ${ARTICLE_COLUMNS} FROM articles WHERE status='draft'
+        AND metadata->'publicationReview'->>'scheduledFor' <= $1
+        ORDER BY metadata->'publicationReview'->>'scheduledFor',id LIMIT $2`,[at,limit])
+      return rows.map(normalizeArticleRow)
+    },
+    async publishRevisionIfMatches(live,draft,replacement,closed,event) {
+      const rows=await queryRows(sql,`SELECT ${ARTICLE_COLUMNS} FROM public.publication_revision_v1($1::jsonb,$2::jsonb,$3::jsonb,$4::jsonb)`,
+        [articleRecordToColumns(live),articleRecordToColumns(draft),{...articleRecordToColumns(replacement),publication_event:event},articleRecordToColumns(closed)].map(record=>JSON.stringify(record)))
+      return rows[0]?normalizeArticleRow(rows[0]):null
+    },
     async listCatalog(query) {
       const rows = await queryRows(sql, 'SELECT public.publication_catalog_v1($1::jsonb) AS page', [JSON.stringify(query)])
       return rows[0].page as PublicationCatalog

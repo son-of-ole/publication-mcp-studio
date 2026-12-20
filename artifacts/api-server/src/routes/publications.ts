@@ -1,4 +1,5 @@
-import { parsePublicationTags } from '@publication-mcp-studio/platform'
+import { editorialOptions } from '../publication-lib/editorial.js'
+import { handleReviewRequest,parsePublicationTags } from '@publication-mcp-studio/platform'
 import { Router } from 'express'
 import cookieParser from 'cookie-parser'
 import multer from 'multer'
@@ -329,6 +330,26 @@ router.post('/extract-text', authorizeUpload, upload.single('file'), async (req,
   } catch (error) {
     return handleError(res, error)
   }
+})
+
+router.all(/^\/publications\/reviews?(?:[./].*)?$/,async(req,res)=>{
+  try{
+    const options=editorialOptions(req)
+    const {assertPublicationApiAuth}=await getPublicationService()
+    const headers=new Headers()
+    for(const name of ['authorization','content-type']) {
+      const value=req.get(name)
+      if(value)headers.set(name,value)
+    }
+    const request=new Request('http://engine.invalid'+req.originalUrl,{
+      method:req.method,headers,body:req.method==='POST'?JSON.stringify(req.body??{}):undefined
+    })
+    const response=await handleReviewRequest(request,req.path.slice('/publications'.length),{
+      ...options,platform:await getPublicationPlatform(),authenticate:scopes=>assertPublicationApiAuth(req,scopes),
+    })
+    response.headers.forEach((value,name)=>res.setHeader(name,value))
+    res.status(response.status).end(req.method==='HEAD'?undefined:Buffer.from(await response.arrayBuffer()))
+  }catch(error){handleError(res,error)}
 })
 
 // ── Publications Articles ────────────────────────────────────────────────────

@@ -11,6 +11,6 @@ export async function prepare(identifier: string, actor: PublicationAuthContext)
 }
 export async function publishRevision(identifier: string, digest: string, actor: PublicationAuthContext) {
   const platform = getPublicationPlatform()
-  const article = await publishPublicationRevision(platform.publicationStore, identifier, digest, actor, platform.mediaStore)
+  const article = await publishPublicationRevision(platform.publicationStore, identifier, digest, actor, platform.mediaStore,{requireApproval:process.env.PUBLICATION_REQUIRE_APPROVAL==='true'})
   return { article }
 }

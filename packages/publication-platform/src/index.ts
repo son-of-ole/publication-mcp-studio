@@ -16,6 +16,11 @@ export * from './frontmatter'
 export * from './http'
 export * from './public'
 export * from './lifecycle'
+export * from './editorial'
+export * from './review-http'
+export * from './preflight'
+export * from './reindex'
+export type {PublicationReview,ReviewDecision,ReviewEvent,ReviewComment} from './review-state'
 export * from './pagination'
 export * from './catalog'
 export * from './article'
@@ -71,8 +76,7 @@ export function getNeonPublicationPlatformOptionsFromEnv(
 
 export function hasSupabasePublicationPlatformConfig(env: PublicationEnv = process.env) {
   return Boolean(
-    env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() &&
+    (env.SUPABASE_URL?.trim()||env.NEXT_PUBLIC_SUPABASE_URL?.trim()) &&
       env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   )
 }
@@ -82,8 +86,8 @@ export function hasNeonPublicationPlatformConfig(env: PublicationEnv = process.e
   return Boolean(databaseUrl && (/\.neon\.tech\b/i.test(databaseUrl) || env.NEON_DATABASE_URL?.trim()))
 }
 
-export function getSupabasePublicationPlatformOptionsFromEnv(): SupabasePublicationPlatformOptions {
-  return {}
+export function getSupabasePublicationPlatformOptionsFromEnv(env:PublicationEnv=process.env): SupabasePublicationPlatformOptions {
+  return {url:env.SUPABASE_URL?.trim()||env.NEXT_PUBLIC_SUPABASE_URL?.trim(),serviceRoleKey:env.SUPABASE_SERVICE_ROLE_KEY?.trim()}
 }
 
 export function createPublicationPlatformRegistry(
@@ -91,7 +95,7 @@ export function createPublicationPlatformRegistry(
 ): PublicationPlatformFactoryRegistry {
   const localOptions = getLocalPublicationPlatformOptionsFromEnv(env)
   const neonOptions = getNeonPublicationPlatformOptionsFromEnv(env)
-  const supabaseOptions = getSupabasePublicationPlatformOptionsFromEnv()
+  const supabaseOptions = getSupabasePublicationPlatformOptionsFromEnv(env)
 
   return {
     local: () => createLocalPublicationPlatform(localOptions),

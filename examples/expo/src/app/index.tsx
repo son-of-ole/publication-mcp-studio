@@ -72,7 +72,7 @@ export default function Directory() {
                 onChangeText={setInput}
                 onSubmitEditing={submit}
                 returnKeyType="search"
-                placeholder="Titles, authors or topics"
+                placeholder="Search articles"
                 placeholderTextColor="#5c6769"
                 accessibilityLabel="Search publications"
                 maxLength={150}

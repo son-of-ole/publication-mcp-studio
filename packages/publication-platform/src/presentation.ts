@@ -1,9 +1,8 @@
 import { Cite } from '@citation-js/core'
 import '@citation-js/plugin-csl'
 
-export type PublicationFrontmatterValue = string | string[]
-
-export type PublicationFrontmatter = Record<string, PublicationFrontmatterValue>
+import { KNOWN_METADATA_KEYS, parseArticleFrontmatter, parseFrontmatterBlock,formatFrontmatterBlock, type PublicationFrontmatterValue,type PublicationFrontmatter } from './frontmatter'
+export {parseFrontmatterBlock,type PublicationFrontmatterValue,type PublicationFrontmatter} from './frontmatter'
 
 export type PublicationMetadata = {
   title: string
@@ -73,36 +72,8 @@ export type PublicationReference = {
   note: string
 }
 
-type FrontmatterParseResult = {
-  frontmatter: PublicationFrontmatter
-  body: string
-}
-
-const FRONTMATTER_PATTERN = /^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n)?/
 const REFERENCE_DIRECTIVE_PATTERN = /^::reference\{([^}]*)\}\s*$/gm
 const CITATION_PATTERN = /\[@[^\]]+\]/g
-
-const KNOWN_METADATA_KEYS = [
-  'title',
-  'publicationLabel',
-  'subtitle',
-  'abstract',
-  'authors',
-  'authorProfiles',
-  'affiliations',
-  'tags',
-  'doi',
-  'journal',
-  'repositoryUrl',
-  'repositoryLabel',
-  'published',
-  'revised',
-  'canonicalUrl',
-  'heroImage',
-  'heroVideo',
-  'heroPoster',
-  'heroCaption',
-] as const
 
 type KnownMetadataKey = (typeof KNOWN_METADATA_KEYS)[number]
 
@@ -134,88 +105,8 @@ export function createEmptyPublicationMetadata(title = ''): PublicationMetadata 
   }
 }
 
-export function splitPublicationFrontmatter(markdown: string): FrontmatterParseResult {
-  const match = FRONTMATTER_PATTERN.exec(markdown)
-
-  if (!match) {
-    return {
-      frontmatter: {},
-      body: markdown,
-    }
-  }
-
-  return {
-    frontmatter: parseFrontmatterBlock(match[1] ?? ''),
-    body: markdown.slice(match[0].length),
-  }
-}
-
-export function parseFrontmatterBlock(block: string): PublicationFrontmatter {
-  const frontmatter: PublicationFrontmatter = {}
-  const lines = block.split(/\r?\n/)
-  let activeListKey: string | null = null
-
-  for (const line of lines) {
-    const listItemMatch = /^\s*-\s+(.*)$/.exec(line)
-    if (listItemMatch && activeListKey) {
-      const currentValue = frontmatter[activeListKey]
-      const normalized = stripWrappingQuotes(listItemMatch[1]?.trim() ?? '')
-
-      if (Array.isArray(currentValue)) {
-        currentValue.push(normalized)
-      } else if (typeof currentValue === 'string' && currentValue.length > 0) {
-        frontmatter[activeListKey] = [currentValue, normalized]
-      } else {
-        frontmatter[activeListKey] = [normalized]
-      }
-      continue
-    }
-
-    const pairMatch = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
-    if (!pairMatch) {
-      activeListKey = null
-      continue
-    }
-
-    const [, rawKey, rawValue] = pairMatch
-    const key = rawKey.trim()
-    const value = rawValue.trim()
-
-    if (value.length === 0) {
-      frontmatter[key] = []
-      activeListKey = key
-      continue
-    }
-
-    if (value.startsWith('[') && value.endsWith(']')) {
-      frontmatter[key] = value
-        .slice(1, -1)
-        .split(',')
-        .map((item) => stripWrappingQuotes(item.trim()))
-        .filter(Boolean)
-      activeListKey = null
-      continue
-    }
-
-    frontmatter[key] = stripWrappingQuotes(value)
-    activeListKey = null
-  }
-
-  return frontmatter
-}
-
-export function serializeFrontmatterBlock(frontmatter: PublicationFrontmatter): string {
-  return Object.entries(frontmatter)
-    .filter(([, value]) => {
-      if (Array.isArray(value)) {
-        return value.length > 0
-      }
-
-      return value.trim().length > 0
-    })
-    .map(([key, value]) => serializeFrontmatterEntry(key, value))
-    .join('\n')
-}
+export const splitPublicationFrontmatter = parseArticleFrontmatter
+export const serializeFrontmatterBlock = formatFrontmatterBlock
 
 export function extractPublicationDocument(markdown: string, fallbackTitle = ''): PublicationDocument {
   const { frontmatter, body } = splitPublicationFrontmatter(markdown)
@@ -553,31 +444,6 @@ export function formatPublicationDate(value: string, fallback?: string | Date): 
     month: 'long',
     day: 'numeric',
   })
-}
-
-function serializeFrontmatterEntry(key: string, value: PublicationFrontmatterValue): string {
-  if (Array.isArray(value)) {
-    const items = value
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .map((entry) => `  - ${quoteFrontmatterString(entry)}`)
-
-    return `${key}:\n${items.join('\n')}`
-  }
-
-  return `${key}: ${quoteFrontmatterString(value.trim())}`
-}
-
-function quoteFrontmatterString(value: string): string {
-  if (!value) {
-    return '""'
-  }
-
-  if (/^[A-Za-z0-9._\/:-]+$/.test(value) && !value.startsWith('-')) {
-    return value
-  }
-
-  return JSON.stringify(value)
 }
 
 function normalizeScalarValue(value: PublicationFrontmatterValue): string {

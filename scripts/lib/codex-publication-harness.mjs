@@ -50,7 +50,7 @@ export async function connectCodexPublicationHarness({ cwd, codexBin } = {}) {
     clearTimeout(timer); lines.close()
   }
   try {
-    const initialized = await request('initialize', { clientInfo: { name: 'publication_internal_verifier', version: '0.4.0' }, capabilities: { experimentalApi: true } })
+    const initialized = await request('initialize', { clientInfo: { name: 'publication_internal_verifier', version: '1.0.0' }, capabilities: { experimentalApi: true } })
     child.stdin.write(JSON.stringify({ method: 'initialized' }) + '\n')
     const started = await request('thread/start', { cwd, ephemeral: true, approvalPolicy: 'never' })
     const threadId = started.thread.id

@@ -1,3 +1,4 @@
+import {startPublicationWorker} from './publication-lib/editorial.js'
 import app from "./app";
 import { logger } from "./lib/logger";
 import { createPublishedApp } from './published-app.js';
@@ -46,10 +47,11 @@ for (const server of [engineServer, feedServer]) {
   server.keepAliveTimeout = 5_000
   server.on('error', async error => { logger.error({ error }, 'Listener failed'); await releaseLock(); process.exit(1) })
 }
+const stopWorker=startPublicationWorker(getPublicationPlatform())
 let stopping = false
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => {
   if (stopping) return
   stopping = true
   const deadline = setTimeout(() => process.exit(1), 10_000).unref()
-  Promise.all([engineServer, feedServer].map(server => new Promise<void>(resolve => server.close(() => resolve())))).then(async () => { await releaseLock(); clearTimeout(deadline); process.exit(0) })
+  Promise.all([stopWorker(), ...[engineServer, feedServer].map(server => new Promise<void>(resolve => server.close(() => resolve())))]).then(async () => { await releaseLock(); clearTimeout(deadline); process.exit(0) })
 })

@@ -20,7 +20,7 @@ export function createPublicationPlatformRegistry(
 ): PublicationPlatformFactoryRegistry {
   const localOptions = getLocalPublicationPlatformOptionsFromEnv(env)
   const neonOptions = getNeonPublicationPlatformOptionsFromEnv(env)
-  const supabaseOptions = getSupabasePublicationPlatformOptionsFromEnv()
+  const supabaseOptions = getSupabasePublicationPlatformOptionsFromEnv(env)
 
   return {
     local: () =>
