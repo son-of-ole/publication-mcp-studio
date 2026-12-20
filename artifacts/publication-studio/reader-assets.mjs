@@ -27,6 +27,6 @@ export async function socialCard(article, brand) {
     .slice(0, 4)
     .map((line, i) => `<text x="90" y="${223 + 77 * i}">${escape(line)}</text>`)
     .join('')}</g>
-  <text x="90" y="560" font-family="sans-serif" font-size="27" fill="#476068">${escape([card.authors.join(', ').slice(0, 46), card.publishedAt.slice(0, 10)].filter(Boolean).join('   /   '))}</text></svg>`
+  <text x="90" y="560" font-family="sans-serif" font-size="27" fill="#476068">${brand.generic ? '' : escape([card.authors.join(', ').slice(0, 46), card.publishedAt.slice(0, 10)].filter(Boolean).join('   /   '))}</text></svg>`
   return sharp(Buffer.from(svg)).png().toBuffer()
 }

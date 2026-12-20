@@ -1,0 +1,67 @@
+{
+  "name": "@publication-mcp-studio/react",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "React and React Native hooks for reading published articles.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/son-of-ole/publication-mcp-studio.git",
+    "directory": "packages/publication-react"
+  },
+  "keywords": [
+    "publication",
+    "react",
+    "expo",
+    "react-native"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./reader": {
+      "types": "./dist/reader.d.ts",
+      "react-native": "./dist/reader.js",
+      "import": "./dist/reader.js",
+      "default": "./dist/reader.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/reader.ts --format esm --dts --clean --sourcemap",
+    "dev": "tsup src/index.ts src/reader.ts --format esm --dts --watch --sourcemap",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "pnpm run build && pnpm run test",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsup": "^8.5.1",
+    "tsx": "catalog:",
+    "typescript": "^5.9.3",
+    "@publication-mcp-studio/client": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "^27.3.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "@publication-mcp-studio/client": "^1.0.0",
+    "react": ">=18"
+  }
+}

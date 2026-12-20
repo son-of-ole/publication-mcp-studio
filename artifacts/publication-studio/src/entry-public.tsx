@@ -8,12 +8,12 @@ import {
 import type { PublicationArticleRecord } from '@publication-mcp-studio/platform/types'
 import { ArticleView } from './pages/ArticlePage'
 import { PublicationsView } from './pages/PublicationsPage'
-import { createPublishedContentReader } from '../published-content.mjs'
+import { createPublishedContentReader } from '../content-reader.mjs'
 import { readerBrand, type PublicationBrand } from '../brand.mjs'
 
 export async function handlePublicRequest(
   request: Request,
-  options: { siteUrl: string; publishedOrigin: string; headHtml: string; brand?: PublicationBrand },
+  options: { siteUrl: string; publishedOrigin: string; headHtml: string; brand?: PublicationBrand; fallbackImage?:string },
 ) {
   const brand = options.brand || readerBrand()
   const read = createPublishedContentReader(options.publishedOrigin)
@@ -38,10 +38,11 @@ export async function handlePublicRequest(
   const handler = createPublicPublicationFetchHandler({
     siteUrl: options.siteUrl,
     siteName: brand.name,
+    favicon: brand.logo,
     description: brand.description,
     redirects: brand.redirects,
     pageSize: brand.pageSize,
-    socialImage: (article) => '/social/' + encodeURIComponent(article.slug) + '.png',
+    socialImage: (article) => options.fallbackImage || '/social/' + encodeURIComponent(article.slug) + '.png',
     headHtml: options.headHtml,
     store: {
       async getArticleByIdentifier(slug) {

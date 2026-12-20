@@ -9,7 +9,7 @@ import {
 } from './catalog'
 import { formatArticleFrontmatter, parseArticleFrontmatter } from './frontmatter'
 import { publicationMarkdownWithAttachments, getPublicationAttachments } from './attachments'
-import { createPublishedMediaFetchHandler } from './assets'
+import { createPublishedMediaFetchHandler } from './published-media'
 import type { MediaStore } from './types'
 import type { PublicationArticleRecord, PublicationStore } from './types'
 
@@ -34,6 +34,7 @@ export type PublicPublicationOptions = {
   socialImage?: (article: PublicationArticleRecord) => string
   includeBootstrap?: boolean
   renderCatalog?: (page: PublicationCatalog, query: CatalogQuery) => string | Promise<string>
+  favicon?: string
   mediaStore?: MediaStore
   publicationsPath?: string
   /** Trusted host markup, such as stylesheet and module-script tags. */
@@ -80,7 +81,7 @@ export function createPublishedPublicationFetchHandler(store: PublicPublicationO
         const article = slug ? await store.getArticleByIdentifier(slug) : null
         result =
           article?.status === 'published' && article.slug === slug
-            ? json({ article: publicArticle(article) })
+            ? json({ article: publicArticle(article), card:publicationCard(article) })
             : json({ error: 'Not found' }, 404)
       }
     } catch (error) {
@@ -198,7 +199,7 @@ export function createPublicPublicationFetchHandler(options: PublicPublicationOp
   const escape = escapePublicationHtml
 
   function document(title: string, head: string, body: string, data?: unknown) {
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/favicon.svg"><title>${escape(title)}</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"><link rel="alternate" type="application/feed+json" href="/feed.json">${head}${options.headHtml || ''}</head><body><div id="root">${body}</div>${options.includeBootstrap && data ? `<script id="publication-data" type="application/json">${serializePublicPublicationData(data)}</script>` : ''}</body></html>`
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="${escape(options.favicon || '/favicon.svg')}"><title>${escape(title)}</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"><link rel="alternate" type="application/feed+json" href="/feed.json">${head}${options.headHtml || ''}</head><body><div id="root">${body}</div>${options.includeBootstrap && data ? `<script id="publication-data" type="application/json">${serializePublicPublicationData(data)}</script>` : ''}</body></html>`
   }
 
   return async function publicPublicationHandler(request: Request): Promise<Response | null> {

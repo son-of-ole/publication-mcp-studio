@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Publications",
+    "slug": "publication-reader",
+    "scheme": "publicationreader",
+    "version": "1.0.0",
+    "orientation": "default",
+    "ios": { "bundleIdentifier": "com.publicationmcp.reader", "supportsTablet": true },
+    "android": { "package": "com.publicationmcp.reader" },
+    "web": { "output": "server", "bundler": "metro" },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true }
+  }
+}

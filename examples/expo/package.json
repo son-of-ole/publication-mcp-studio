@@ -1,0 +1,38 @@
+{
+  "name": "publication-expo-reader",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --port 8090",
+    "export": "expo export --platform all",
+    "web": "expo export --platform web",
+    "typecheck": "tsc --noEmit",
+    "assets": "publication-reader-assets",
+    "prestart": "npm run assets",
+    "preweb": "npm run assets",
+    "preexport": "npm run assets"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~58.0.19",
+    "@publication-mcp-studio/client": "file:../../packages/publication-client",
+    "expo": "~58.1.4",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.1.1",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-web": "~0.21.4",
+    "@publication-mcp-studio/react": "file:../../packages/publication-react",
+    "@publication-mcp-studio/reader": "file:../../packages/publication-reader",
+    "marked": "^18.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.3"
+  }
+}

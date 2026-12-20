@@ -1,0 +1,42 @@
+{
+  "name": "@publication-mcp-studio/reader",
+  "version": "1.0.0",
+  "description": "Server-rendered, read-only publication pages for Expo Hosting and Fetch runtimes.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/son-of-ole/publication-mcp-studio.git",
+    "directory": "packages/publication-reader"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "publication-reader-assets": "dist/assets.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../artifacts/publication-studio/build-reader.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "pnpm run build && pnpm run test"
+  },
+  "devDependencies": {
+    "@publication-mcp-studio/platform": "workspace:*",
+    "@publication-mcp-studio/client": "workspace:*"
+  }
+}

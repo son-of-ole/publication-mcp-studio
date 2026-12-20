@@ -52,6 +52,9 @@ Thumbs.db
 .next/
 .publication-mcp-studio/
 output/playwright/
+examples/expo/public/publication-assets/
+examples/expo/ios/
+examples/expo/android/
 output/releases/
 output/internal-publication/
 /.codex/config.toml
