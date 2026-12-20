@@ -1,34 +1,4 @@
-'use client'
-
-import { useMemo } from 'react'
-import {
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  Filler,
-  Legend,
-  LineElement,
-  LinearScale,
-  PointElement,
-  RadialLinearScale,
-  Tooltip,
-  type ChartData,
-  type ChartOptions,
-  type Point,
-} from 'chart.js'
-import { Bar, Line, Radar } from 'react-chartjs-2'
-
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  RadialLinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  Tooltip,
-  Legend,
-  Filler,
-)
+import type { ChartData, ChartOptions } from 'chart.js'
 
 type PublicationChartSeries = {
   label: string
@@ -67,30 +37,27 @@ export default function PublicationChartBlock({
   max,
   height = 380,
 }: PublicationChartBlockProps) {
-  const chartData = useMemo<ChartData<'bar' | 'line' | 'radar'>>(
-    () => ({
-      labels,
-      datasets: series.map((entry, index) => {
-        const palette = CHART_COLORS[index % CHART_COLORS.length]
+  const chartData: ChartData<'bar' | 'line' | 'radar'> = {
+    labels,
+    datasets: series.map((entry, index) => {
+      const palette = CHART_COLORS[index % CHART_COLORS.length]
 
-        return {
-          label: entry.label,
-          data: entry.values,
-          borderColor: palette.border,
-          backgroundColor: palette.background,
-          borderWidth: 2,
-          pointRadius: chartType === 'radar' ? 3 : 2.5,
-          pointHoverRadius: 4,
-          pointBackgroundColor: palette.border,
-          tension: 0.28,
-          fill: chartType !== 'bar',
-        }
-      }),
+      return {
+        label: entry.label,
+        data: entry.values,
+        borderColor: palette.border,
+        backgroundColor: palette.background,
+        borderWidth: 2,
+        pointRadius: chartType === 'radar' ? 3 : 2.5,
+        pointHoverRadius: 4,
+        pointBackgroundColor: palette.border,
+        tension: 0.28,
+        fill: chartType !== 'bar',
+      }
     }),
-    [chartType, labels, series],
-  )
+  }
 
-  const options = useMemo<ChartOptions<'bar' | 'line' | 'radar'>>(() => {
+  function options(): ChartOptions<'bar' | 'line' | 'radar'> {
     const scaleTitle = yLabel?.trim()
     const commonTicks = {
       color: '#475569',
@@ -198,42 +165,23 @@ export default function PublicationChartBlock({
         },
       },
     }
-  }, [chartType, max, min, yLabel])
-
-  const chart = chartType === 'line'
-    ? (
-        <Line
-          data={chartData as ChartData<'line', (number | [number, number] | Point | null)[], unknown>}
-          options={options as ChartOptions<'line'>}
-        />
-      )
-    : chartType === 'radar'
-      ? (
-          <Radar
-            data={chartData as ChartData<'radar', (number | [number, number] | Point | null)[], unknown>}
-            options={options as ChartOptions<'radar'>}
-          />
-        )
-      : (
-          <Bar
-            data={chartData as ChartData<'bar', (number | [number, number] | Point | null)[], unknown>}
-            options={options as ChartOptions<'bar'>}
-          />
-        )
-
+  }
+  const spec = JSON.stringify({ type: chartType, data: chartData, options: options() })
   return (
     <section className="my-10 overflow-hidden rounded-[1.6rem] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] shadow-[0_24px_70px_rgba(15,23,42,0.08)]">
       <div className="border-b border-slate-200 px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-700">Analytic Chart</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-700">
+              Analytic Chart
+            </div>
             <h3 className="mt-2 text-xl font-semibold tracking-tight text-slate-950">{title}</h3>
             {subtitle ? <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{subtitle}</p> : null}
           </div>
           <div className="flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1">{chartType}</span>
             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
-              {series.length} {series.length === 1 ? 'series' : 'series'}
+              {series.length} series
             </span>
             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
               {labels.length} labels
@@ -243,13 +191,33 @@ export default function PublicationChartBlock({
       </div>
 
       <div className="p-5">
-        <div style={{ height: `${height}px` }}>{chart}</div>
+        <div hidden data-chart={spec} style={{ height: `${Math.max(200, Math.min(740, height))}px` }}>
+          <canvas aria-label={title} role="img" />
+        </div>
         <details className="mt-4 overflow-x-auto text-sm text-slate-700">
           <summary className="cursor-pointer font-semibold">Chart data</summary>
           <table className="mt-3 w-full text-left">
             <caption className="sr-only">{title}</caption>
-            <thead><tr><th scope="col">Label</th>{series.map((entry, index) => <th scope="col" key={index}>{entry.label}</th>)}</tr></thead>
-            <tbody>{labels.map((label, index) => <tr key={index}><th scope="row">{label}</th>{series.map((entry, seriesIndex) => <td key={seriesIndex}>{entry.values[index] ?? ''}</td>)}</tr>)}</tbody>
+            <thead>
+              <tr>
+                <th scope="col">Label</th>
+                {series.map((entry, index) => (
+                  <th scope="col" key={index}>
+                    {entry.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {labels.map((label, index) => (
+                <tr key={index}>
+                  <th scope="row">{label}</th>
+                  {series.map((entry, seriesIndex) => (
+                    <td key={seriesIndex}>{entry.values[index] ?? ''}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
           </table>
         </details>
       </div>

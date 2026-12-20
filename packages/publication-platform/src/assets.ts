@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { PublicationApiError } from './errors'
 import { getPublicationAttachments } from './attachments'
-import { assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from './lifecycle'
+import { publicationEvent, assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from './lifecycle'
 import { PUBLICATION_MEDIA_LIMIT } from './limits'
 import type { PublicationArticleRecord, PublicationAttachment, PublicationAuthContext, PublicationMediaAsset, PublicationPlatform } from './types'
 
@@ -128,7 +128,7 @@ export function createPublicationAssetTools(platform: PublicationPlatform, optio
       attachments = [...attachments.filter(item => item.url !== url), attachment]
       if (attachments.length > 30 || Buffer.byteLength(JSON.stringify(attachments)) > 256 * 1024) throw new PublicationApiError(413, 'attachment_limit', 'At most 30 attachments and 256 KiB of attachment metadata/text are supported per publication.')
     }
-    const updated = await updatePublicationIfUnchanged(platform.publicationStore, value, { metadata: { ...value.metadata, attachments }, updatedAt: new Date().toISOString() })
+    const updated = await updatePublicationIfUnchanged(platform.publicationStore, value, { metadata: { ...value.metadata, attachments }, updatedAt: new Date().toISOString() }, publicationEvent(name, actor))
     return { article: updated, attachments }
   }
 }

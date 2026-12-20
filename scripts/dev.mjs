@@ -48,7 +48,7 @@ const children = [
     cwd: root, env: { ...env, PORT: apiPort }, stdio: 'inherit', detached: process.platform !== 'win32',
   }),
   spawn('pnpm', ['--filter', '@workspace/publication-studio', 'dev'], {
-    cwd: root, env: websiteEnvironment(process.env, { port: webPort, publishedOrigin: `http://127.0.0.1:${feedPort}`, siteUrl: config.PUBLICATION_SITE_URL || `http://127.0.0.1:${webPort}` }), stdio: 'inherit', detached: process.platform !== 'win32',
+    cwd: root, env: websiteEnvironment({...process.env,PUBLICATION_BRAND: config.PUBLICATION_BRAND || process.env.PUBLICATION_BRAND}, { port: webPort, publishedOrigin: `http://127.0.0.1:${feedPort}`, siteUrl: config.PUBLICATION_SITE_URL || `http://127.0.0.1:${webPort}` }), stdio: 'inherit', detached: process.platform !== 'win32',
   }),
 ]
 let stopping = false

@@ -1,393 +1,803 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss' source('./');
+@import 'katex/dist/katex.min.css';
 @plugin "@tailwindcss/typography";
 
-@custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-card-border: hsl(var(--card-border));
-
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-popover-border: hsl(var(--popover-border));
-
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-primary-border: var(--primary-border);
-
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-secondary-border: var(--secondary-border);
-
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-muted-border: var(--muted-border);
-
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-accent-border: var(--accent-border);
-
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-destructive-border: var(--destructive-border);
-
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
-
-  --color-sidebar: hsl(var(--sidebar));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-primary-border: var(--sidebar-primary-border);
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-accent-border: var(--sidebar-accent-border);
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-
-  --font-sans: var(--app-font-sans);
-  --font-serif: var(--app-font-serif);
-  --font-mono: var(--app-font-mono);
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-}
-
-/* LIGHT MODE */
 :root {
-  --button-outline: rgba(0,0,0, .10);
-  --badge-outline: rgba(0,0,0, .05);
-
-  /* Automatic computation of border around primary / danger buttons */
-  --opaque-button-border-intensity: -8; /* In terms of percentages */
-
-  /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(0,0,0, .03);
-  --elevate-2: rgba(0,0,0, .08);
-
-  --background: red; /*replace with H S L */
-
-  --foreground: red; /*replace with H S L */
-
-  --border: red; /*replace with H S L */
-
-  --card: red; /*replace with H S L */
-
-  --card-foreground: red; /*replace with H S L */
-
-  --card-border: red; /*replace with H S L */
-
-  --sidebar: red; /*replace with H S L */
-
-  --sidebar-foreground: red; /*replace with H S L */
-
-  --sidebar-border: red; /*replace with H S L */
-
-  --sidebar-primary: red; /*replace with H S L */
-
-  --sidebar-primary-foreground: red; /*replace with H S L */
-
-  --sidebar-accent: red; /*replace with H S L */
-
-  --sidebar-accent-foreground: red; /*replace with H S L */
-
-  --sidebar-ring: red; /*replace with H S L */
-
-  --popover: red; /*replace with H S L */
-
-  --popover-foreground: red; /*replace with H S L */
-
-  --popover-border: red; /*replace with H S L */
-
-  --primary: red; /*replace with H S L */
-
-  --primary-foreground: red; /*replace with H S L */
-
-  --secondary: red; /*replace with H S L */
-
-  --secondary-foreground: red; /*replace with H S L */
-
-  --muted: red; /*replace with H S L */
-
-  --muted-foreground: red; /*replace with H S L */
-
-  --accent: red; /*replace with H S L */
-
-  --accent-foreground: red; /*replace with H S L */
-
-  --destructive: red; /*replace with H S L */
-
-  --destructive-foreground: red; /*replace with H S L */
-
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
-
-  --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: Georgia, serif;
-  --app-font-mono: Menlo, monospace;
-  --radius: .5rem; /* 8px */
-  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00); /*replace with H S L */
-  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00); /*replace with H S L */
-  --shadow-sm: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --tracking-normal: 0em;
-  --spacing: 0.25rem;
-
-  /* Automatically computed borders - intensity can be controlled by the user by the --opaque-button-border-intensity setting */
-
-  /* Fallback for older browsers */
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --sidebar-accent-border: hsl(from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --primary-border: hsl(var(--primary));
-  --primary-border: hsl(from hsl(var(--primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --secondary-border: hsl(var(--secondary));
-  --secondary-border: hsl(from hsl(var(--secondary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --muted-border: hsl(var(--muted));
-  --muted-border: hsl(from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --accent-border: hsl(var(--accent));
-  --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-
-  /* Fallback for older browsers */
-  --destructive-border: hsl(var(--destructive));
-  --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --paper: #fcfcf9;
+  --ink: #17252b;
+  --muted: #556469;
+  --line: #d9dfdb;
+  --accent: #106658;
+  --title: Georgia, 'Times New Roman', serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
-
-.dark {
-  --button-outline: rgba(255,255,255, .10);
-  --badge-outline: rgba(255,255,255, .05);
-
-  --opaque-button-border-intensity: 9;  /* In terms of percentages */
-
-  /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(255,255,255, .04);
-  --elevate-2: rgba(255,255,255, .09);
-
-  --background: red; /*replace with H S L */
-
-  --foreground: red; /*replace with H S L */
-
-  --border: red; /*replace with H S L */
-
-  --card: red; /*replace with H S L */
-
-  --card-foreground: red; /*replace with H S L */
-
-  --card-border: red; /*replace with H S L */
-
-  --sidebar: red; /*replace with H S L */
-
-  --sidebar-foreground: red; /*replace with H S L */
-
-  --sidebar-border: red; /*replace with H S L */
-
-  --sidebar-primary: red; /*replace with H S L */
-
-  --sidebar-primary-foreground: red; /*replace with H S L */
-
-  --sidebar-accent: red; /*replace with H S L */
-
-  --sidebar-accent-foreground: red; /*replace with H S L */
-
-  --sidebar-ring: red; /*replace with H S L */
-
-  --popover: red; /*replace with H S L */
-
-  --popover-foreground: red; /*replace with H S L */
-
-  --popover-border: red; /*replace with H S L */
-
-  --primary: red; /*replace with H S L */
-
-  --primary-foreground: red; /*replace with H S L */
-
-  --secondary: red; /*replace with H S L */
-
-  --secondary-foreground: red; /*replace with H S L */
-
-  --muted: red; /*replace with H S L */
-
-  --muted-foreground: red; /*replace with H S L */
-
-  --accent: red; /*replace with H S L */
-
-  --accent-foreground: red; /*replace with H S L */
-
-  --destructive: red; /*replace with H S L */
-
-  --destructive-foreground: red; /*replace with H S L */
-
-  /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
-  --input: red; /*replace with H S L */
-  --ring: red; /*replace with H S L */
-  --chart-1: red; /*replace with H S L */
-  --chart-2: red; /*replace with H S L */
-  --chart-3: red; /*replace with H S L */
-  --chart-4: red; /*replace with H S L */
-  --chart-5: red; /*replace with H S L */
-
-  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-sm: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00), 0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
-
+.sans {
+  --title: system-ui, -apple-system, sans-serif;
 }
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-
-  body {
-    @apply font-sans antialiased bg-background text-foreground;
-  }
+[hidden] {
+  display: none !important;
 }
-
-/**
- * Using the elevate system.
- * Automatic contrast adjustment.
- *
- * <element className="hover-elevate" />
- * <element className="active-elevate-2" />
- *
- * // Using the tailwind utility when a data attribute is "on"
- * <element className="toggle-elevate data-[state=on]:toggle-elevated" />
- * // Or manually controlling the toggle state
- * <element className="toggle-elevate toggle-elevated" />
- *
- * Elevation systems have to handle many states.
- * - not-hovered, vs. hovered vs. active  (three mutually exclusive states)
- * - toggled or not
- * - focused or not (this is not handled with these utilities)
- *
- * Even without handling focused or not, this is six possible combinations that
- * need to be distinguished from eachother visually.
- */
-@layer utilities {
-
-  /* Hide ugly search cancel button in Chrome until we can style it properly */
-  input[type="search"]::-webkit-search-cancel-button {
-    @apply hidden;
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+a,
+button,
+summary {
+  touch-action: manipulation;
+  cursor: pointer;
+  text-underline-offset: 0.22em;
+}
+button:disabled {
+  cursor: wait;
+}
+a:hover,
+button:hover,
+summary:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -6rem;
+  background: white;
+  padding: 1rem;
+  z-index: 10;
+}
+.skip:focus {
+  top: 1rem;
+}
+.site {
+  width: min(1160px, 90%);
+  margin: auto;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.masthead,
+footer,
+.archive-top,
+.filters,
+.toolbar,
+.pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.masthead {
+  padding: 25px 0;
+  border-bottom: 1px solid var(--ink);
+}
+.masthead a,
+.read-link,
+.pages a,
+.toolbar a,
+.actions button,
+.more-topics summary {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  min-height: 38px;
+}
+.wordmark {
+  font: 600 clamp(22px, 3vw, 32px)/1 var(--title);
+  letter-spacing: -0.045em;
+  gap: 0.72rem !important;
+}
+.wordmark img {
+  object-fit: contain;
+  flex: none;
+}
+.wordmark:hover {
+  text-decoration: none;
+}
+.masthead nav,
+footer nav,
+.actions,
+.byline,
+.eyebrow,
+.profiles,
+.topics,
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 1.3rem;
+  flex-wrap: wrap;
+}
+.masthead nav,
+footer,
+.filters,
+.pages,
+.toolbar,
+.feedback,
+.profiles,
+.affiliations,
+.tags,
+.toc,
+.mobile-toc {
+  font-size: 0.875rem;
+}
+.masthead nav {
+  font-weight: 550;
+  justify-content: flex-end;
+}
+.rss {
+  color: var(--accent);
+}
+footer {
+  padding: 2rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.archive,
+.reading {
+  padding-bottom: 5rem;
+}
+.archive-top {
+  padding: 3.3rem 0 1.75rem;
+}
+.archive-top h1,
+.related > h2,
+.empty h2,
+.missing h1 {
+  font: normal clamp(1.7rem, 3.2vw, 2.6rem)/1.18 var(--title);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.search {
+  flex: 0 0 302px;
+  border-radius: 24px;
+  border: 1px solid #b8c5c0;
+  display: flex;
+  align-items: center;
+  background: white;
+}
+.search label {
+  font-size: 0.82rem;
+  font-weight: 550;
+  margin-left: 1rem;
+  border-right: 1px solid var(--line);
+  padding-right: 0.6rem;
+}
+.search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0 0.65rem 0.6rem;
+  font-size: 0.9rem;
+  outline: 0;
+}
+.search button {
+  padding: 0.7rem 1rem 0.7rem 0.8rem;
+  color: var(--accent);
+}
+.search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.search ::placeholder {
+  color: #667578;
+}
+.filters {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1.12rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.filters div[role] a,
+.empty a,
+.missing a,
+.read-link,
+.pages a,
+.profiles a,
+.byline a {
+  font-weight: 550;
+  color: var(--accent);
+}
+.filters div[role] a {
+  margin-left: 0.55rem;
+  text-decoration: underline;
+}
+.topics,
+.tags {
+  gap: 0.42rem;
+}
+.topics a,
+.tags a,
+.more-topics summary {
+  font-weight: 500;
+  padding: 0.48rem 0.92rem;
+  border-radius: 2rem;
+  color: #40524f;
+  background: #edf1ee;
+  line-height: 1.35;
+}
+.topics a:hover,
+.tags a:hover,
+.more-topics summary:hover {
+  background: #dee8e2;
+  text-decoration: none;
+}
+.topics [aria-current],
+.topics [aria-current]:hover {
+  background: var(--accent);
+  color: white;
+}
+.more-topics,
+.more-actions {
+  position: relative;
+}
+.more-actions summary {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-height: 38px;
+  list-style: none;
+}
+.more-actions > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  width: 190px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  box-shadow: 0 8px 24px #203a3215;
+  padding: 0.5rem;
+}
+.more-actions button {
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+}
+.more-topics summary {
+  background: transparent;
+  list-style: none;
+  min-height: 34px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.more-topics[open] summary svg {
+  transform: rotate(180deg);
+}
+.more-topics > div {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  width: min(340px, 90vw);
+  max-height: 55vh;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px #203a3215;
+  padding: 1.15rem;
+}
+.more-topics b {
+  flex-basis: 100%;
+  margin: 0.6rem 0.3rem 0.25rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.stories.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 2.4rem;
+}
+.stories.grid:has(> .story:nth-child(3):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.story {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 1.5rem;
+  padding: 2.2rem 0 2.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.story.lead {
+  grid-column: 1/-1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3rem 0;
+  gap: 4%;
+}
+.story-copy {
+  min-width: 0;
+}
+.lead .story-copy {
+  max-width: 890px;
+}
+.eyebrow,
+.toc h2,
+.abstract h2 {
+  font-size: 0.71rem;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.eyebrow {
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+}
+.eyebrow:empty,
+.feedback:empty {
+  display: none;
+}
+.eyebrow > span {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+.eyebrow > span:before {
+  content: '';
+  width: 1.7rem;
+  background: currentColor;
+  height: 2px;
+}
+.eyebrow > span + a {
+  color: var(--muted);
+}
+.story h2,
+.article-head h1 {
+  font: normal clamp(1.68rem, 2.3vw, 2.1rem)/1.15 var(--title);
+  text-wrap: balance;
+  letter-spacing: -0.032em;
+}
+.lead h2,
+.article-head h1 {
+  font-size: clamp(2.55rem, 5.2vw, 4.45rem);
+  letter-spacing: -0.045em;
+  line-height: 1.06;
+}
+.lead.illustrated h2 {
+  font-size: clamp(2.4rem, 4.2vw, 3.55rem);
+}
+.story h2 a:hover {
+  text-decoration: none;
+}
+.byline {
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-top: 0.85rem;
+  column-gap: 0.62rem;
+  row-gap: 0.2rem;
+}
+.byline > * + *:before {
+  content: '·';
+  margin-right: 0.6rem;
+}
+.story p,
+.deck {
+  font-size: 1rem;
+  line-height: 1.65;
+  margin-top: 0.95rem;
+  color: #45565c;
+  text-wrap: pretty;
+}
+.lead p {
+  font: normal clamp(1.17rem, 1.55vw, 1.38rem)/1.5 var(--title);
+  max-width: 72ch;
+}
+.read-link {
+  gap: 0.75rem;
+  margin-top: 1.15rem;
+  font-size: 0.95rem;
+}
+.cover {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #e4ede7;
+}
+.cover img {
+  width: 100%;
+  aspect-ratio: 16/10;
+  object-fit: cover;
+}
+.lead .cover {
+  flex: 0 0 46%;
+}
+.lead img {
+  aspect-ratio: 1.42;
+}
+.list .story {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+.list .story-copy {
+  max-width: 76ch;
+}
+.list .cover {
+  flex: 0 0 22%;
+}
+.pages {
+  margin-top: 1.8rem;
+  color: var(--muted);
+}
+.empty,
+.missing {
+  text-align: center;
+  padding: 6rem 1rem;
+}
+.empty h2,
+.missing h1 {
+  margin-bottom: 1rem;
+}
+.reading {
+  width: min(1024px, 100%);
+  margin-inline: auto;
+}
+.toolbar {
+  padding: 1.15rem 0;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.actions {
+  gap: 1.3rem;
+  color: var(--accent);
+}
+.feedback {
+  text-align: right;
+  color: var(--accent);
+}
+.article-head {
+  max-width: 895px;
+  padding: clamp(1.4rem, 5vw, 4rem) 0 2.3rem;
+}
+.article-head .byline {
+  font-size: 0.95rem;
+  margin-top: 1.55rem;
+}
+.deck {
+  font: normal clamp(1.27rem, 2.1vw, 1.65rem)/1.4 var(--title);
+  max-width: 63ch;
+  margin-top: 1.2rem;
+}
+.profiles,
+.affiliations {
+  margin-top: 0.66rem;
+  color: var(--muted);
+  gap: 1rem;
+}
+.tags {
+  margin-top: 1.25rem;
+}
+.hero-image {
+  margin-bottom: 2rem;
+}
+.hero-image img,
+.hero-image video {
+  width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.hero-image figcaption {
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin-top: 0.72rem;
+}
+.body-layout {
+  border-top: 1px solid var(--line);
+  padding-top: 2.3rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 214px;
+  gap: clamp(2rem, 6vw, 5.2rem);
+  align-items: start;
+}
+.toc {
+  position: sticky;
+  top: 2rem;
+  grid-area: 1 / 2;
+  max-height: calc(100vh - 5rem);
+  overflow: auto;
+  color: var(--muted);
+  border-left: 1px solid var(--line);
+  padding-left: 1.3rem;
+}
+.toc ol,
+.mobile-toc ol {
+  margin-top: 0.7rem;
+}
+.toc a,
+.mobile-toc a {
+  display: block;
+  padding: 0.42rem 0;
+}
+.nested {
+  padding-left: 0.9rem;
+}
+.mobile-toc {
+  display: none;
+}
+.prose-body {
+  min-width: 0;
+  display: flow-root;
+  font: normal 1.19rem/1.79 var(--title);
+  color: #24333a;
+}
+.no-toc {
+  display: block;
+}
+.no-toc .prose-body {
+  max-width: 740px;
+}
+.prose-body > p,
+.prose-body > ul,
+.prose-body > ol,
+.prose-body > blockquote {
+  font: inherit;
+  color: inherit;
+  margin-block: 1.28em;
+}
+.prose-body > h1,
+.prose-body > h2,
+.prose-body > h3,
+.prose-body > h4 {
+  font-family: var(--title);
+  scroll-margin-top: 1.4rem;
+  line-height: 1.23;
+  text-wrap: balance;
+}
+.prose-body > h2 {
+  font-size: clamp(1.67rem, 3vw, 2.2rem);
+  font-weight: 500;
+}
+.prose-body > p a,
+.prose-body > ul a,
+.prose-body > ol a {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.prose-body > p img {
+  max-width: 100%;
+}
+.prose-body > :first-child {
+  margin-top: 0;
+}
+.prose-body section,
+.prose-body figure,
+.prose-body table {
+  font-family: system-ui, sans-serif;
+}
+.prose-body pre,
+#source {
+  font-family: ui-monospace, monospace;
+}
+.abstract {
+  border-left: 3px solid var(--accent);
+  padding-left: 1.35rem;
+  margin: 0 0 2rem;
+  color: #45565c;
+}
+.abstract h2 {
+  font-family: system-ui, sans-serif;
+  margin-bottom: 0.55rem;
+}
+#source {
+  border-top: 1px solid var(--line);
+  padding-block: 2rem;
+  white-space: pre-wrap;
+  line-height: 1.75;
+  font-size: 0.93rem;
+}
+.related {
+  margin-top: 4rem;
+  border-top: 1px solid var(--ink);
+  padding-top: 2rem;
+}
+.publication-bibliography .csl-entry {
+  margin: 1em 0;
+}
+.katex-display {
+  overflow: auto;
+}
+@media (max-width: 960px) {
+  .stories.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  /* Placeholder styling for contentEditable div */
-  [contenteditable][data-placeholder]:empty::before {
-    content: attr(data-placeholder);
-    color: hsl(var(--muted-foreground));
-    pointer-events: none;
+  .body-layout {
+    display: block;
+    padding-top: 1.6rem;
   }
-
-  /* .no-default-hover-elevate/no-default-active-elevate is an escape hatch so consumers of
-   * buttons/badges can remove the automatic brightness adjustment on interactions
-   * and program their own. */
-  .no-default-hover-elevate {}
-
-  .no-default-active-elevate {}
-
-
-  /**
-   * Toggleable backgrounds go behind the content. Hoverable/active goes on top.
-   * This way they can stack/compound. Both will overlap the parent's borders!
-   * So borders will be automatically adjusted both on toggle, and hover/active,
-   * and they will be compounded.
-   */
-  .toggle-elevate::before,
-  .toggle-elevate-2::before {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    inset: 0px;
-    /*border-radius: inherit;   match rounded corners */
-    border-radius: inherit;
-    z-index: -1;
-    /* sits behind content but above backdrop */
+  .toc {
+    display: none;
   }
-
-  .toggle-elevate.toggle-elevated::before {
-    background-color: var(--elevate-2);
+  .mobile-toc {
+    display: block;
+    background: #eef3ef;
+    padding: 0.8rem 1.1rem;
+    border-radius: 6px;
+    margin: 0 auto 1.9rem;
+    max-width: 740px;
   }
-
-  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
-  .border.toggle-elevate::before {
-    inset: -1px;
+  .mobile-toc summary {
+    font-weight: 600;
+    color: var(--accent);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
   }
-
-  /* Does not work on elements with overflow:hidden! */
-  .hover-elevate:not(.no-default-hover-elevate),
-  .active-elevate:not(.no-default-active-elevate),
-  .hover-elevate-2:not(.no-default-hover-elevate),
-  .active-elevate-2:not(.no-default-active-elevate) {
+  .mobile-toc summary:after {
+    content: '+';
+  }
+  .mobile-toc[open] summary:after {
+    content: '−';
+  }
+  .prose-body {
+    max-width: 740px;
+    margin: auto;
+  }
+  .topics {
     position: relative;
-    z-index: 0;
   }
-
-  .hover-elevate:not(.no-default-hover-elevate)::after,
-  .active-elevate:not(.no-default-active-elevate)::after,
-  .hover-elevate-2:not(.no-default-hover-elevate)::after,
-  .active-elevate-2:not(.no-default-active-elevate)::after {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    inset: 0px;
-    /*border-radius: inherit;   match rounded corners */
-    border-radius: inherit;
-    z-index: 999;
-    /* sits in front of content */
+  .more-topics {
+    position: static;
   }
-
-  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
-  .active-elevate:active:not(.no-default-active-elevate)::after {
-    background-color: var(--elevate-1);
+  .more-topics > div {
+    left: 0;
   }
-
-  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
-  .active-elevate-2:active:not(.no-default-active-elevate)::after {
-    background-color: var(--elevate-2);
+}
+@media (max-width: 700px) {
+  .site {
+    width: 90%;
   }
-
-  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
-  .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
-  .border.active-elevate:not(.no-active-interaction-elevate)::after,
-  .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
-  .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
-  .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
-    inset: -1px;
+  .masthead {
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    padding: 1rem 0;
+  }
+  .wordmark img {
+    height: 30px;
+    width: 30px;
+  }
+  .masthead nav,
+  footer nav {
+    gap: 0.9rem;
+    row-gap: 0.15rem;
+  }
+  .archive-top {
+    padding: 1.85rem 0 1rem;
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .archive-top h1 {
+    font-size: clamp(1.45rem, 6vw, 2rem);
+  }
+  .search {
+    flex: auto;
+  }
+  .search input {
+    font-size: 1rem;
+  }
+  .search label {
+    margin-left: 0.8rem;
+  }
+  .search button {
+    padding: 0.7rem 0.65rem;
+  }
+  @media (max-width: 365px) {
+    .search input::placeholder {
+      font-size: 0.84rem;
+    }
+  }
+  .filters {
+    gap: 0.75rem;
+    padding-bottom: 0.9rem;
+  }
+  .topics a,
+  .tags a,
+  .more-topics summary {
+    font-size: 0.82rem;
+    padding: 0.45rem 0.78rem;
+  }
+  .stories.grid {
+    display: block;
+  }
+  .story,
+  .story.lead,
+  .list .story {
+    padding: 1.6rem 0;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .lead h2,
+  .lead.illustrated h2,
+  .article-head h1 {
+    font-size: clamp(2rem, 9.2vw, 2.9rem);
+  }
+  .lead .cover,
+  .list .cover {
+    flex: auto;
+  }
+  .lead img,
+  .list img {
+    aspect-ratio: 16/9;
+  }
+  .eyebrow {
+    margin-bottom: 0.65rem;
+  }
+  .read-link {
+    margin-top: 0.65rem;
+  }
+  .article-head .byline {
+    font-size: 0.85rem;
+  }
+  .article-head .byline > span:first-child {
+    flex-basis: 100%;
+  }
+  .article-head .byline > span + time:before {
+    display: none;
+  }
+  .toolbar,
+  .actions {
+    gap: 0.35rem 1rem;
+    font-size: 0.82rem;
+  }
+  .toolbar {
+    padding: 0.75rem 0;
+  }
+  .article-head {
+    padding: 1.25rem 0 1.55rem;
+  }
+  .prose-body {
+    font-size: 1.12rem;
+    line-height: 1.7;
+  }
+  .reading,
+  .archive {
+    padding-bottom: 3rem;
+  }
+}
+@media print {
+  .masthead,
+  .toolbar,
+  .toc,
+  .mobile-toc,
+  .feedback,
+  .related,
+  .tags,
+  footer,
+  .skip {
+    display: none;
+  }
+  .site,
+  .reading {
+    width: 100%;
+  }
+  .body-layout {
+    display: block;
+  }
+  .prose-body {
+    font-size: 12pt;
+  }
+  figure,
+  pre {
+    break-inside: avoid;
   }
 }

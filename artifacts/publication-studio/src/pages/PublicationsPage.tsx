@@ -1,96 +1,281 @@
-import { useEffect, useState } from 'react'
-import { readPublicBootstrap } from '@/lib/public-bootstrap'
-import { getPublicationPresentation } from '@/lib/publications'
-import type { PublicationArticleRecord } from '@publication-mcp-studio/platform/types'
-import { FileText } from 'lucide-react'
-import PublicationsDirectory from '@/components/publications/PublicationsDirectory'
+import { responsiveImage } from '@/lib/images'
+import type { CSSProperties, ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, ChevronDown, Rss, Search } from 'lucide-react'
+import type { PublicationBrand } from '../../brand.mjs'
+import type {
+  CatalogQuery,
+  PublicationCard,
+  PublicationCatalog,
+} from '@publication-mcp-studio/platform/catalog'
 
-type PublicationCard = {
-  title: string
-  slug: string
-  publishedLabel: string
-  readingMinutes: number
-  subtitle: string
-  lead: string
-  tags: string[]
-  authors: string[]
-  publicationLabel: string
+const facets = ['tag', 'category', 'collection', 'author'] as const
+
+export function archiveUrl(filters: Partial<CatalogQuery> = {}, page = 1) {
+  const params = new URLSearchParams()
+  if (filters.search) params.set('q', filters.search)
+  for (const key of facets) if (filters[key]) params.set(key, filters[key]!)
+  if (filters.recent) params.set('sort', 'recent')
+  if (filters.limit) params.set('limit', String(filters.limit))
+  if (page > 1) params.set('page', String(page))
+  return '/publications' + (params.size ? '?' + params : '')
 }
-
-export default function PublicationsPage() {
-  const initial = readPublicBootstrap()
-  const initialArticles = initial?.kind === 'directory' ? initial.articles : null
-  const [articles, setArticles] = useState<PublicationCard[]>(() => initialArticles ? publicationCards(initialArticles) : [])
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(!initialArticles)
-
-  useEffect(() => {
-    if (initialArticles) return
-    fetch('/content/articles?status=published&includeContent=true')
-      .then(async (res) => {
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Failed to load publications')
-        return data
-      })
-      .then((data) => {
-        const arts = Array.isArray(data.articles) ? data.articles : []
-        setArticles(publicationCards(arts))
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [initialArticles])
-
-  return <PublicationsView articles={articles} loading={loading} error={error} />
+export function articlePath(slug: string) {
+  return '/publications/' + encodeURIComponent(slug)
 }
-
-export function publicationCards(articles: PublicationArticleRecord[]): PublicationCard[] {
-  return articles.map(article => {
-    const presentation = getPublicationPresentation(article.title, article.contentMarkdown, article.createdAt)
-    return {
-      title: presentation.metadata.title || article.title, slug: article.slug,
-      publishedLabel: presentation.publishedLabel, readingMinutes: presentation.readingMinutes,
-      subtitle: presentation.metadata.subtitle, lead: presentation.lead, tags: presentation.metadata.tags,
-      authors: presentation.metadata.authors, publicationLabel: presentation.metadata.publicationLabel,
-    }
+export function Byline({ card, full = false }: { card: PublicationCard; full?: boolean }) {
+  const day = new Date(card.publishedAt).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: full ? 'long' : 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
   })
+  return (
+    <div className="byline">
+      {card.authors.length > 0 && (
+        <span>
+          {card.authors.map((author, i) => (
+            <span key={author}>
+              {i ? ', ' : ''}
+              <a href={archiveUrl({ author })}>{author}</a>
+            </span>
+          ))}
+        </span>
+      )}
+      <time dateTime={card.publishedAt}>{day}</time>
+      <span>{card.readingMinutes} min read</span>
+    </div>
+  )
 }
 
-export function PublicationsView({ articles, loading = false, error = null }: { articles: PublicationCard[]; loading?: boolean; error?: string | null }) {
+export function Page({ brand, children }: { brand: PublicationBrand; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f5fbff_0%,#f8fafc_35%,#ffffff_100%)] px-4 pb-16 pt-24">
-      <div className="mx-auto max-w-6xl">
-        <div className="rounded-[2rem] border border-white/70 bg-white/80 p-8 shadow-[0_28px_90px_rgba(15,23,42,0.08)] backdrop-blur sm:p-10">
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-cyan-50 p-3 text-cyan-700">
-              <FileText className="h-7 w-7" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-700">Publication System</p>
-              <h1 className="mt-2 text-4xl font-bold tracking-tight text-slate-950">Scientific Publications</h1>
-            </div>
-          </div>
-          <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-600">
-            Explore research articles published in a markdown-first format with polished human presentation,
-            source transparency, math support, and richer interactive scientific blocks.
-          </p>
-        </div>
+    <div className={'site ' + brand.typeface} style={{ '--accent': brand.accent } as CSSProperties}>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="masthead">
+        <a className="wordmark" href="/publications">
+          <img alt="" width="38" height="38" src={brand.logo || '/favicon.svg'} />
+          {brand.name}
+        </a>
+        <nav aria-label="Main">
+          {brand.navigation.map((item) => (
+            <a key={item.href} href={item.href}>
+              {item.label}
+            </a>
+          ))}
+          <a className="rss" href="/feed.xml">
+            <Rss size={14} aria-hidden />
+            RSS
+          </a>
+        </nav>
+      </header>
+      {children}
+      <footer>
+        <span>{brand.footer || brand.name}</span>
+        <nav aria-label="Subscriptions">
+          <a href="/feed.xml">RSS</a>
+          <a href="/feed.json">JSON Feed</a>
+          <a href="/sitemap.xml">Sitemap</a>
+        </nav>
+      </footer>
+    </div>
+  )
+}
 
-        {loading ? (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500 shadow-sm">
-            Loading publications...
+export function Story({
+  card,
+  lead = false,
+  filtered = false,
+}: {
+  card: PublicationCard
+  lead?: boolean
+  filtered?: boolean
+}) {
+  const href = articlePath(card.slug)
+  const topic = card.category || card.tags[0]
+  const section = card.featured ? 'Featured' : filtered ? 'Top result' : 'Latest'
+  return (
+    <article className={'story' + (lead ? ' lead' : '') + (card.image ? ' illustrated' : '')}>
+      <div className="story-copy">
+        {(lead || topic) && (
+          <div className="eyebrow">
+            {lead && <span>{section}</span>}
+            {topic && <a href={archiveUrl(card.category ? { category: topic } : { tag: topic })}>{topic}</a>}
           </div>
-        ) : error ? (
-          <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-            {error}
-          </div>
-        ) : articles.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500 shadow-sm">
-            No publications are available yet.
-          </div>
-        ) : (
-          <PublicationsDirectory articles={articles} />
+        )}
+        <h2>
+          <a href={href}>{card.title}</a>
+        </h2>
+        <Byline card={card} />
+        {card.description && <p>{card.description}</p>}
+        {lead && (
+          <a className="read-link" href={href} aria-label={'Read ' + card.title}>
+            Read article <ArrowRight aria-hidden size={17} />
+          </a>
         )}
       </div>
-    </div>
+      {card.image && (
+        <a className="cover" href={href} aria-hidden tabIndex={-1}>
+          <img
+            src={card.image}
+            srcSet={responsiveImage(card.image)}
+            sizes="(min-width: 880px) 500px, 92vw"
+            alt=""
+            loading={lead ? 'eager' : 'lazy'}
+          />
+        </a>
+      )}
+    </article>
+  )
+}
+
+export function PublicationsView({
+  brand,
+  catalog,
+  query,
+}: {
+  brand: PublicationBrand
+  catalog: PublicationCatalog
+  query: CatalogQuery
+}) {
+  const filters = { ...query, limit: query.limit === brand.pageSize ? undefined : query.limit }
+  const active = Boolean(query.search || facets.some((key) => query[key]))
+  const current = Math.floor(catalog.offset / catalog.limit) + 1
+  const pages = Math.ceil(catalog.total / catalog.limit)
+  const title =
+    query.author ||
+    query.collection ||
+    query.category ||
+    query.tag ||
+    (query.search ? 'Search results' : brand.description)
+  const links = (field: (typeof facets)[number], items: string[]) =>
+    items.map((name) => (
+      <a
+        key={field + name}
+        aria-current={query[field] === name ? 'page' : undefined}
+        href={archiveUrl({ ...filters, [field]: query[field] === name ? undefined : name })}
+      >
+        {name}
+      </a>
+    ))
+  return (
+    <Page brand={brand}>
+      <main id="main" className="archive">
+        <div className="archive-top">
+          <h1>{title}</h1>
+          <form role="search" action="/publications" method="get" className="search">
+            {facets.map(
+              (field) =>
+                query[field] && <input key={field} type="hidden" name={field} value={query[field]} />,
+            )}
+            {filters.limit && <input type="hidden" name="limit" value={filters.limit} />}
+            {query.recent && <input type="hidden" name="sort" value="recent" />}
+            <label htmlFor="search">Search</label>
+            <input
+              id="search"
+              type="search"
+              name="q"
+              defaultValue={query.search}
+              maxLength={150}
+              aria-label="Search titles, authors or topics"
+              placeholder="Titles, authors or topics"
+            />
+            <button aria-label="Search" type="submit">
+              <Search size={18} />
+            </button>
+          </form>
+        </div>
+        <div className="filters">
+          <nav className="topics" aria-label="Topics">
+            <a href="/publications" aria-current={!active ? 'page' : undefined}>
+              All
+            </a>
+            {links('tag', catalog.tags.slice(0, 4))}
+            {facets.map(
+              (key) =>
+                query[key] &&
+                (key !== 'tag' || !catalog.tags.slice(0, 4).includes(query[key])) &&
+                links(key, [query[key]]),
+            )}
+            {catalog.tags.length > 4 || catalog.categories.length || catalog.collections.length ? (
+              <details className="more-topics">
+                <summary>
+                  Browse <ChevronDown size={14} aria-hidden />
+                </summary>
+                <div>
+                  {catalog.tags.length > 0 && (
+                    <>
+                      <b>Topics</b>
+                      {links('tag', catalog.tags)}
+                    </>
+                  )}
+                  {catalog.categories.length > 0 && (
+                    <>
+                      <b>Categories</b>
+                      {links('category', catalog.categories)}
+                    </>
+                  )}
+                  {catalog.collections.length > 0 && (
+                    <>
+                      <b>Collections</b>
+                      {links('collection', catalog.collections)}
+                    </>
+                  )}
+                </div>
+              </details>
+            ) : null}
+          </nav>
+          <div role="status">
+            {catalog.total.toLocaleString('en-US')} {catalog.total === 1 ? 'article' : 'articles'}{' '}
+            {active && <a href="/publications">Clear filters</a>}
+          </div>
+        </div>
+        {catalog.articles.length > 0 ? (
+          <div className={'stories ' + brand.layout}>
+            {catalog.articles.map((card, i) => (
+              <Story
+                key={card.slug}
+                card={card}
+                lead={i === 0 && current === 1 && brand.layout === 'grid'}
+                filtered={active}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty">
+            <h2>{active || current > 1 ? 'No matching articles' : 'The first issue is on its way'}</h2>
+            {active || current > 1 ? (
+              <a href="/publications">Browse all articles</a>
+            ) : (
+              <p>
+                Follow <a href="/feed.xml">the RSS feed</a> to see new articles when they appear.
+              </p>
+            )}
+          </div>
+        )}
+        {pages > 1 && (
+          <nav className="pages" aria-label="Archive pages">
+            {current > 1 ? (
+              <a rel="prev" href={archiveUrl(filters, current - 1)}>
+                <ArrowLeft size={15} /> Previous
+              </a>
+            ) : (
+              <span />
+            )}
+            <span>
+              Page {current} of {pages}
+            </span>
+            {current < pages ? (
+              <a rel="next" href={archiveUrl(filters, current + 1)}>
+                Next <ArrowRight size={15} />
+              </a>
+            ) : (
+              <span />
+            )}
+          </nav>
+        )}
+      </main>
+    </Page>
   )
 }

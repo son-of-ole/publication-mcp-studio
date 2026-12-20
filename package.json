@@ -14,12 +14,15 @@
     "engine:connect:codex": "node scripts/connect-codex.mjs",
     "engine:backup": "node scripts/engine-backup.mjs backup",
     "engine:restore": "node scripts/engine-backup.mjs restore",
-    "verify:sdk": "node scripts/verify-sdk-release.mjs"
+    "verify:sdk": "node scripts/verify-sdk-release.mjs",
+    "verify:browser": "node scripts/verify-reader-browser.mjs",
+    "verify:performance": "node scripts/verify-reader-performance.mjs"
   },
   "private": true,
   "devDependencies": {
     "prettier": "^3.9.10",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "playwright": "1.66.1"
   },
   "packageManager": "pnpm@10.13.1",
   "engines": {

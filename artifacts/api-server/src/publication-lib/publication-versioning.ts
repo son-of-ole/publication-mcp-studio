@@ -1,31 +1,7 @@
 import { getPublicationPlatform } from './publication-platform.js'
-import { articleFields, assertSlugChange, assertPublicationMutation, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
-import type { PublicationArticleRecord, PublicationAuthContext } from '@publication-mcp-studio/platform'
+import { publicationEvent, articleFields, assertSlugChange, assertPublicationMutation, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
+import type { PublicationAuthContext } from '@publication-mcp-studio/platform'
 import { PublicationApiError } from './publication-errors.js'
-
-export async function createPublicationArticleVersionSnapshot(input: {
-  article: PublicationArticleRecord
-  sourceAction: string
-  actor?: PublicationAuthContext
-  metadata?: Record<string, unknown>
-}) {
-  const platform = getPublicationPlatform()
-  const latestVersion = (await platform.versionStore.listVersions(input.article.id))[0] ?? null
-
-  const nextVersionNumber = (latestVersion?.versionNumber ?? 0) + 1
-  return platform.versionStore.createVersion({
-    articleId: input.article.id,
-    versionNumber: nextVersionNumber,
-    sourceAction: input.sourceAction,
-    title: input.article.title,
-    slug: input.article.slug,
-    contentMarkdown: input.article.contentMarkdown,
-    status: input.article.status,
-    actorLabel: input.actor?.label ?? null,
-    actorType: input.actor?.tokenType ?? null,
-    metadata: { ...input.metadata, articleMetadata: input.article.metadata },
-  })
-}
 
 export async function listPublicationArticleVersions(identifier: string) {
   const article = await findPublicationArticleByIdentifier(identifier)
@@ -60,17 +36,9 @@ export async function restorePublicationArticleVersion(input: {
     metadata: { ...(typeof version.metadata?.articleMetadata === 'object' && version.metadata.articleMetadata !== null ? version.metadata.articleMetadata as Record<string, unknown> : article.metadata), ...(article.metadata.publicationRevision ? { publicationRevision: article.metadata.publicationRevision } : {}), ...(article.metadata.publicationEpoch ? { publicationEpoch: article.metadata.publicationEpoch } : {}) },
     status: 'draft',
     updatedAt: restoredAt,
-  })
-
-  await createPublicationArticleVersionSnapshot({
-    article: updatedArticle,
-    sourceAction: 'restore',
-    actor: input.actor,
-    metadata: {
-      restoredFromVersionId: version.id,
-      restoredFromVersionNumber: version.versionNumber,
-    },
-  })
+  }, publicationEvent('restore',input.actor, {
+    restoredFromVersionId: version.id, restoredFromVersionNumber: version.versionNumber,
+  }))
 
   return {
     article: updatedArticle,

@@ -14,7 +14,7 @@ import {
   parsePublicationCitationKeys,
   type PublicationReference,
 } from '@/lib/publications'
-import 'katex/dist/katex.min.css'
+import { responsiveImage } from '@/lib/images'
 
 type MathBlockToken = Tokens.Generic & {
   type: 'mathBlock'
@@ -304,7 +304,7 @@ function renderLegacyImage(token: Tokens.Image, key: string, inGallery = false) 
       style={wrapperStyle}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <img loading="lazy" decoding="async" srcSet={responsiveImage(token.href)} sizes="(min-width: 800px) 740px, 92vw"
         src={token.href}
         alt={config.alt || token.text || ''}
         className={clsx(
@@ -395,7 +395,7 @@ function renderDirectiveBlock(
     const figureImage = (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <img loading="lazy" decoding="async" srcSet={responsiveImage(attributes.src)} sizes="(min-width: 800px) 740px, 92vw"
           src={attributes.src}
           alt={attributes.alt ?? caption ?? title ?? ''}
           className="block w-full rounded-[1.35rem] border border-slate-200 bg-slate-50 object-cover shadow-[0_24px_60px_rgba(15,23,42,0.08)]"
@@ -1046,7 +1046,7 @@ export default function PublicationRenderer({ markdown }: { markdown: string }) 
   )
 
   return (
-    <div>
+    <>
       {renderBlockTokens(tokens, 'publication', referencesById, references, seenHeadingIds)}
       {!hasBibliographyDirective && references.length > 0
         ? renderBibliographySection(
@@ -1056,6 +1056,6 @@ export default function PublicationRenderer({ markdown }: { markdown: string }) 
             'Reference entries defined in markdown are compiled into a formatted bibliography for publication.',
           )
         : null}
-    </div>
+    </>
   )
 }

@@ -227,14 +227,23 @@ export type PublicationAttachment = {
   textContent?: string
 }
 
+export type PublicationEvent = {
+  sourceAction: string
+  actorLabel: string | null
+  actorType: string | null
+  metadata?: Record<string, unknown>
+}
+
 export interface PublicationStore {
+  listCatalog?(query: import('./catalog').CatalogQuery): Promise<import('./catalog').PublicationCatalog>
+  listSitemap?(offset: number, limit: number): Promise<import('./catalog').PublicationLocation[]>
   listArticles(options?: PublicationArticleListOptions): Promise<PublicationArticleRecord[]>
   countArticles?(options?: Omit<PublicationArticleListOptions, 'limit' | 'offset' | 'cursor'>): Promise<number>
   getArticleByIdentifier(identifier: string): Promise<PublicationArticleRecord | null>
-  createArticle(input: PublicationArticleRecord): Promise<PublicationArticleRecord>
+  createArticle(input: PublicationArticleRecord, event?: PublicationEvent): Promise<PublicationArticleRecord>
   updateArticle(id: string, updates: Partial<PublicationArticleRecord>): Promise<PublicationArticleRecord>
   /** Atomically compare all publication content fields and update; null means conflict. */
-  updateArticleIfMatches?(expected: PublicationArticleRecord, updates: Partial<PublicationArticleRecord>): Promise<PublicationArticleRecord | null>
+  updateArticleIfMatches?(expected: PublicationArticleRecord, updates: Partial<PublicationArticleRecord>, event?: PublicationEvent): Promise<PublicationArticleRecord | null>
   deleteArticle(id: string): Promise<void>
 }
 

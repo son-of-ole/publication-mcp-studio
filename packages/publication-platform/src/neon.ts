@@ -1,3 +1,5 @@
+import { publicationCard } from './catalog'
+import type { PublicationCatalog } from './catalog'
 import { articleTimestamp, parsePublicationCursor } from './pagination'
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -149,6 +151,86 @@ DROP TRIGGER IF EXISTS update_publication_media_assets_modtime ON public.publica
 CREATE TRIGGER update_publication_media_assets_modtime
   BEFORE UPDATE ON public.publication_media_assets
   FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
+
+ALTER TABLE public.articles
+  ADD COLUMN IF NOT EXISTS publication_card jsonb,
+  ADD COLUMN IF NOT EXISTS publication_event jsonb;
+CREATE INDEX IF NOT EXISTS articles_cursor_idx ON public.articles (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS articles_discovery_idx ON public.articles ((publication_card->>'publishedAt') DESC, slug) WHERE status='published';
+
+-- The article row lock serializes version assignment. Any insert failure
+-- aborts the article mutation in the same database transaction.
+CREATE OR REPLACE FUNCTION public.publication_snapshot_v1()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $snapshot$
+BEGIN
+  IF NEW.publication_event IS NOT NULL THEN
+    INSERT INTO public.publication_article_versions (
+      article_id, version_number, source_action, title, slug, content_markdown,
+      status, actor_label, actor_type, metadata
+    ) VALUES (
+      NEW.id, 1 + coalesce((SELECT max(version_number) FROM public.publication_article_versions WHERE article_id=NEW.id),0),
+      NEW.publication_event->>'sourceAction', NEW.title, NEW.slug, NEW.content_markdown,
+      NEW.status, NEW.publication_event->>'actorLabel', NEW.publication_event->>'actorType',
+      coalesce(NEW.publication_event->'metadata','{}'::jsonb) ||
+        jsonb_build_object('articleMetadata',NEW.metadata-'publicationReview','category',NEW.category,'tags',NEW.tags)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$snapshot$;
+DROP TRIGGER IF EXISTS publication_snapshot ON public.articles;
+CREATE TRIGGER publication_snapshot AFTER INSERT OR UPDATE OF publication_event ON public.articles
+FOR EACH ROW EXECUTE FUNCTION public.publication_snapshot_v1();
+
+-- A POST body avoids PostgREST URL limits on long Markdown and attachment fields.
+CREATE OR REPLACE FUNCTION public.publication_update_v1(expected jsonb, replacement jsonb)
+RETURNS SETOF public.articles LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = '' AS $update$
+  UPDATE public.articles AS a SET
+    title=r.title, slug=r.slug, content_markdown=r.content_markdown,
+    metadata=r.metadata, category=r.category, status=r.status, tags=r.tags,
+    updated_at=r.updated_at, publication_event=r.publication_event, publication_card=r.publication_card
+  FROM jsonb_populate_record(null::public.articles,expected) e,
+       jsonb_populate_record(null::public.articles,replacement) r
+  WHERE a.id=e.id AND a.title=e.title AND a.slug=e.slug
+    AND a.content_markdown=e.content_markdown AND a.metadata=e.metadata
+    AND a.status=e.status AND a.tags=e.tags AND a.category IS NOT DISTINCT FROM e.category
+  RETURNING a.*;
+$update$;
+REVOKE EXECUTE ON FUNCTION public.publication_update_v1(jsonb,jsonb) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.publication_catalog_v1(filters jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $catalog$
+  WITH cards AS MATERIALIZED (
+    SELECT coalesce(publication_card,jsonb_build_object(
+      'title',title,'tags',tags,'category',category,'publishedAt',created_at,
+      'readingMinutes',1,'description','','subtitle','','authors','[]'::jsonb,
+      'collections','[]'::jsonb,'featured',false
+    )) || jsonb_build_object('slug',slug,'updatedAt',updated_at) AS card
+    FROM public.articles WHERE status='published'
+  ), matches AS (
+    SELECT card FROM cards
+    WHERE (filters->>'exclude' IS NULL OR card->>'slug' <> filters->>'exclude')
+      AND (filters->>'category' IS NULL OR card->>'category'=filters->>'category')
+      AND (filters->>'author' IS NULL OR (card->'authors') ? (filters->>'author'))
+      AND (filters->>'tag' IS NULL OR (card->'tags') ? (filters->>'tag'))
+      AND (filters->>'collection' IS NULL OR (card->'collections') ? (filters->>'collection'))
+      AND (filters->>'search' IS NULL OR strpos(lower(concat_ws(' ',card->>'title',card->>'subtitle',card->>'description',
+        card->>'category',card->>'authors',card->>'collections',card->>'tags')), lower(filters->>'search')) > 0)
+  ), page AS (
+    SELECT card FROM matches
+    ORDER BY CASE WHEN filters->>'recent'='true' THEN false ELSE (card->>'featured')::boolean END DESC,
+        card->>'publishedAt' DESC, card->>'slug'
+    LIMIT least(100,greatest(1,(filters->>'limit')::int)) OFFSET greatest(0,(filters->>'offset')::int)
+  )
+  SELECT jsonb_build_object(
+    'articles',coalesce((SELECT jsonb_agg(card) FROM page),'[]'::jsonb),
+    'total',(SELECT count(1) FROM matches),'limit',(filters->>'limit')::int,'offset',(filters->>'offset')::int,
+    'tags',ARRAY(SELECT DISTINCT jsonb_array_elements_text(card->'tags') FROM cards ORDER BY 1 LIMIT 60),
+    'categories',ARRAY(SELECT DISTINCT card->>'category' FROM cards WHERE card->>'category' IS NOT NULL ORDER BY 1 LIMIT 60),
+    'collections',ARRAY(SELECT DISTINCT jsonb_array_elements_text(card->'collections') FROM cards ORDER BY 1 LIMIT 60)
+  );
+$catalog$;
+REVOKE EXECUTE ON FUNCTION public.publication_catalog_v1(jsonb) FROM PUBLIC;
 `
 
 const ARTICLE_COLUMNS = `
@@ -609,6 +691,14 @@ export function createNeonPublicationPlatform(
   }
 
   const publicationStore: PublicationStore = {
+    async listCatalog(query) {
+      const rows = await queryRows(sql, 'SELECT public.publication_catalog_v1($1::jsonb) AS page', [JSON.stringify(query)])
+      return rows[0].page as PublicationCatalog
+    },
+    async listSitemap(offset,limit) {
+      const rows = await queryRows(sql, "SELECT slug,updated_at::text AS updated_at FROM articles WHERE status='published' ORDER BY slug LIMIT $1 OFFSET $2",[limit,offset])
+      return rows.map(row=>({slug:String(row.slug),updatedAt:normalizeTimestamp(row.updated_at)}))
+    },
     async listArticles(options: PublicationArticleListOptions = {}) {
       const limit = clampLimit(options.limit, 50, 100)
       const params: unknown[] = []
@@ -663,7 +753,7 @@ export function createNeonPublicationPlatform(
       return rows[0] ? normalizeArticleRow(rows[0]) : null
     },
 
-    async createArticle(input: PublicationArticleRecord) {
+    async createArticle(input, event) {
       const params: unknown[] = [
         input.id,
         input.title,
@@ -673,13 +763,13 @@ export function createNeonPublicationPlatform(
         input.category ?? null,
         input.status,
         input.createdAt,
-        input.updatedAt,
+        input.updatedAt, JSON.stringify(publicationCard(input)), event ? JSON.stringify(event) : null,
       ]
       const tagsSql = replaceParam('$ARRAY', uniqueTextArray(input.tags), params)
       await queryRows(
         sql,
-        `INSERT INTO articles (id, title, slug, content_markdown, metadata, category, tags, status, created_at, updated_at)
-         VALUES ($1::uuid, $2, $3, $4, $5::jsonb, $6, ${tagsSql}, $7, $8::timestamptz, $9::timestamptz)`,
+        `INSERT INTO articles (id, title, slug, content_markdown, metadata, category, tags, status, created_at, updated_at, publication_card, publication_event)
+         VALUES ($1::uuid, $2, $3, $4, $5::jsonb, $6, ${tagsSql}, $7, $8::timestamptz, $9::timestamptz, $10::jsonb, $11::jsonb)`,
         params
       )
 
@@ -707,7 +797,7 @@ export function createNeonPublicationPlatform(
         nextArticle.category ?? null,
         nextArticle.status,
         nextArticle.createdAt,
-        nextArticle.updatedAt,
+        nextArticle.updatedAt, JSON.stringify(publicationCard(nextArticle)),
       ]
       const tagsSql = replaceParam('$ARRAY', uniqueTextArray(nextArticle.tags), params)
       await queryRows(
@@ -721,7 +811,7 @@ export function createNeonPublicationPlatform(
              tags = ${tagsSql},
              status = $7,
              created_at = $8::timestamptz,
-             updated_at = $9::timestamptz
+             updated_at = $9::timestamptz, publication_card = $10::jsonb, publication_event = NULL
          WHERE id = $1::uuid`,
         params
       )
@@ -734,13 +824,13 @@ export function createNeonPublicationPlatform(
       return article
     },
 
-    async updateArticleIfMatches(expected, updates) {
+    async updateArticleIfMatches(expected, updates, event) {
       const next = { ...expected, ...updates }
       const params: unknown[] = [expected.id, expected.title, expected.slug, expected.contentMarkdown, JSON.stringify(expected.metadata), expected.category, expected.status,
-        next.title, next.slug, next.contentMarkdown, JSON.stringify(next.metadata), next.category, next.status, next.updatedAt]
+        next.title, next.slug, next.contentMarkdown, JSON.stringify(next.metadata), next.category, next.status, next.updatedAt, JSON.stringify(publicationCard(next)), event ? JSON.stringify(event) : null]
       const expectedTags = replaceParam('$ARRAY', uniqueTextArray(expected.tags), params)
       const nextTags = replaceParam('$ARRAY', uniqueTextArray(next.tags), params)
-      const rows = await queryRows(sql, `UPDATE articles SET title=$8, slug=$9, content_markdown=$10, metadata=$11::jsonb, category=$12, status=$13, updated_at=$14::timestamptz, tags=${nextTags}
+      const rows = await queryRows(sql, `UPDATE articles SET title=$8, slug=$9, content_markdown=$10, metadata=$11::jsonb, category=$12, status=$13, updated_at=$14::timestamptz, publication_card=$15::jsonb, publication_event=$16::jsonb, tags=${nextTags}
         WHERE id=$1::uuid AND title=$2 AND slug=$3 AND content_markdown=$4 AND metadata=$5::jsonb AND category IS NOT DISTINCT FROM $6 AND status=$7 AND tags=${expectedTags} RETURNING ${ARTICLE_COLUMNS}`, params)
       return rows[0] ? normalizeArticleRow(rows[0]) : null
     },

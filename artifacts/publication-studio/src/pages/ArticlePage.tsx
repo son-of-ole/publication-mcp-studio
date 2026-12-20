@@ -1,114 +1,186 @@
-import { useEffect, useState } from 'react'
 import { publicationMarkdownWithAttachments } from '@publication-mcp-studio/platform/attachments'
-import { readPublicBootstrap } from '@/lib/public-bootstrap'
 import type { PublicationArticleRecord } from '@publication-mcp-studio/platform/types'
-import { useParams } from 'wouter'
-import { ArrowLeft, FileCode2 } from 'lucide-react'
-import CopyMarkdownButton from '@/components/CopyMarkdownButton'
-import PublicationHero from '@/components/publications/PublicationHero'
+import type { PublicationCard } from '@publication-mcp-studio/platform/catalog'
+import type { PublicPublicationMetadata } from '@publication-mcp-studio/platform/public'
+import { ArrowLeft, ChevronDown, Copy, FileCode2 } from 'lucide-react'
 import PublicationRenderer from '@/components/publications/PublicationRenderer'
-import PublicationTableOfContents from '@/components/publications/PublicationTableOfContents'
-import { extractPublicationHeadings, getPublicationPresentation } from '@/lib/publications'
+import {
+  buildPublicationAuthorLinkItems,
+  extractPublicationHeadings,
+  getPublicationPresentation,
+  parsePublicationAuthorProfiles,
+} from '@/lib/publications'
+import { responsiveImage } from '@/lib/images'
+import { Page, Byline, Story, articlePath, archiveUrl } from './PublicationsPage'
+import type { PublicationBrand } from '../../brand.mjs'
 
-export default function ArticlePage() {
-  const { slug } = useParams<{ slug: string }>()
-  const initial = readPublicBootstrap()
-  const initialArticle = initial?.kind === 'article' && initial.article.slug === slug ? initial.article : null
-  const [article, setArticle] = useState<PublicationArticleRecord | null>(initialArticle)
-  const [loading, setLoading] = useState(!initialArticle)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!slug || initialArticle) return
-    fetch(`/content/articles/${slug}?includeContent=true`)
-      .then(async (res) => {
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Article not found')
-        return data
-      })
-      .then((data) => setArticle(data.article))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [slug, initialArticle])
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-slate-500">Loading article...</div>
-      </div>
-    )
-  }
-
-  if (error || !article) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center">
-          <p className="text-slate-500">{error || 'Article not found'}</p>
-          <a href="/publications" className="mt-4 block text-cyan-700 hover:underline">
-            Back to publications
-          </a>
-        </div>
-      </div>
-    )
-  }
-
-  return <ArticleView article={article} />
+interface ArticleProps {
+  article: PublicationArticleRecord
+  brand: PublicationBrand
+  meta: PublicPublicationMetadata
+  card: PublicationCard
+  related: PublicationCard[]
 }
 
-export function ArticleView({ article }: { article: PublicationArticleRecord }) {
-  const [showSource, setShowSource] = useState(false)
-  const contentMarkdown = publicationMarkdownWithAttachments(article)
-  const presentation = getPublicationPresentation(article.title, contentMarkdown, article.createdAt)
-  const headings = extractPublicationHeadings(contentMarkdown)
+export function ArticleView({ article, brand, card, meta, related }: ArticleProps) {
+  const content = publicationMarkdownWithAttachments(article)
+  const { metadata: info } = getPublicationPresentation(
+    article.title,
+    article.contentMarkdown,
+    meta.publishedAt,
+  )
+  const headings = extractPublicationHeadings(content)
+  const profiles = parsePublicationAuthorProfiles(card.authors, info.authorProfiles)
+  const source = articlePath(card.slug) + '.md'
+  const doi = info.doi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
+  const toc = (
+    <ol>
+      {headings.map((h) => (
+        <li key={h.id} className={h.level > 2 ? 'nested' : ''}>
+          <a href={'#' + h.id}>{h.text}</a>
+        </li>
+      ))}
+    </ol>
+  )
 
   return (
-    <article className="min-h-screen bg-white">
-      <PublicationHero
-        {...presentation.metadata}
-        title={presentation.metadata.title || article.title}
-        publishedLabel={presentation.publishedLabel}
-        readingMinutes={presentation.readingMinutes}
-      />
-
-      <div className="mx-auto max-w-6xl px-4 pb-24 pt-10">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-8">
-          <a href="/publications" className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900 transition-colors">
-            <ArrowLeft className="h-4 w-4" />
-            All Publications
+    <Page brand={brand}>
+      <main id="main" className="reading">
+        <div className="toolbar">
+          <a href="/publications">
+            <ArrowLeft size={16} aria-hidden />
+            All articles
           </a>
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={`/publications/${encodeURIComponent(article.slug)}.md`} className="rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">Markdown</a>
-            <CopyMarkdownButton markdown={contentMarkdown} />
-            <button
-              onClick={() => setShowSource(!showSource)}
-              className="flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 transition-colors"
-            >
-              <FileCode2 className="h-3.5 w-3.5" />
-              {showSource ? 'Rendered' : 'Source'}
-            </button>
+          <div className="actions">
+            <a href={source} data-markdown>
+              Markdown
+            </a>
+            <details className="more-actions" hidden>
+              <summary>
+                Tools <ChevronDown size={14} aria-hidden />
+              </summary>
+              <div>
+                <button data-copy>
+                  <Copy size={14} aria-hidden />
+                  Copy Markdown
+                </button>
+                <button data-toggle aria-pressed="false" aria-controls="source">
+                  <FileCode2 size={15} aria-hidden />
+                  <span>Source</span>
+                </button>
+              </div>
+            </details>
           </div>
         </div>
-
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[1fr_220px]">
-          <main>
-            {showSource ? (
-              <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-6 text-xs text-slate-700 font-mono leading-relaxed overflow-x-auto">
-                {contentMarkdown}
-              </pre>
-            ) : (
-              <PublicationRenderer markdown={contentMarkdown} />
-            )}
-          </main>
-
-          {headings.length > 0 && !showSource && (
-            <aside className="hidden lg:block">
-              <div className="sticky top-24">
-                <PublicationTableOfContents headings={headings} />
+        <p className="feedback" role="status" aria-live="polite"></p>
+        <article>
+          <header className="article-head">
+            <div className="eyebrow">
+              {card.category && <a href={archiveUrl({ category: card.category })}>{card.category}</a>}
+              {card.collections.map((collection) => (
+                <a key={collection} href={archiveUrl({ collection })}>
+                  {collection}
+                </a>
+              ))}
+            </div>
+            <h1>{meta.title}</h1>
+            {info.subtitle && <p className="deck">{info.subtitle}</p>}
+            <Byline card={card} full />
+            {info.affiliations.length > 0 && <p className="affiliations">{info.affiliations.join(' · ')}</p>}
+            {profiles.map((profile) => {
+              const links = buildPublicationAuthorLinkItems(profile)
+              return (
+                links.length > 0 && (
+                  <div key={profile.name} className="profiles">
+                    {profile.name}{' '}
+                    {links.map((link) => (
+                      <a key={link.href} href={link.href}>
+                        {link.label}
+                      </a>
+                    ))}
+                  </div>
+                )
+              )
+            })}
+            {(doi || info.repositoryUrl || info.journal || info.revised) && (
+              <div className="profiles">
+                {info.journal && <span>{info.journal}</span>}
+                {info.revised && <span>Revised {info.revised}</span>}
+                {doi && <a href={'https://doi.org/' + doi}>DOI {doi}</a>}
+                {info.repositoryUrl && (
+                  <a href={info.repositoryUrl}>{info.repositoryLabel || 'Repository'}</a>
+                )}
               </div>
-            </aside>
+            )}
+            {card.tags.length > 0 && (
+              <nav className="tags" aria-label="Topics">
+                {card.tags.map((tag) => (
+                  <a key={tag} href={archiveUrl({ tag })}>
+                    {tag}
+                  </a>
+                ))}
+              </nav>
+            )}
+          </header>
+          {(info.heroVideo || card.image) && (
+            <figure className="hero-image">
+              {info.heroVideo ? (
+                <video
+                  controls
+                  preload="metadata"
+                  src={info.heroVideo}
+                  poster={info.heroPoster || card.image}
+                  aria-label={info.heroCaption || meta.title}
+                />
+              ) : (
+                <img
+                  src={card.image}
+                  srcSet={responsiveImage(card.image)}
+                  sizes="(min-width: 1100px) 1000px, 94vw"
+                  alt={info.heroCaption || ''}
+                />
+              )}
+              {info.heroCaption && <figcaption>{info.heroCaption}</figcaption>}
+            </figure>
           )}
-        </div>
-      </div>
-    </article>
+          <div className={'body-layout' + (!headings.length ? ' no-toc' : '')} id="rendered">
+            {headings.length > 0 && (
+              <>
+                <aside className="toc">
+                  <nav aria-label="On this page">
+                    <h2>On this page</h2>
+                    {toc}
+                  </nav>
+                </aside>
+                <details className="mobile-toc">
+                  <summary>On this page</summary>
+                  <nav aria-label="Article contents">{toc}</nav>
+                </details>
+              </>
+            )}
+            <div className="prose-body">
+              {info.abstract && info.abstract !== info.subtitle && (
+                <div className="abstract">
+                  <h2>Abstract</h2>
+                  <p>{info.abstract}</p>
+                </div>
+              )}
+              <PublicationRenderer markdown={content} />
+            </div>
+          </div>
+          <pre hidden id="source" tabIndex={0} aria-label="Article Markdown"></pre>
+        </article>
+        {related.length > 0 && (
+          <section className="related">
+            <h2>Related reading</h2>
+            <div className="stories list">
+              {related.map((item) => (
+                <Story key={item.slug} card={item} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+    </Page>
   )
 }

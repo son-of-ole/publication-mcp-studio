@@ -2,6 +2,8 @@ import { chmod, link, mkdir, readFile, rename, stat, unlink, writeFile } from 'n
 import { compareArticlePositions, parsePublicationCursor } from './pagination'
 import path from 'node:path'
 import { PublicationApiError } from './errors'
+import { filterCatalog, publicationCard, type PublicationCard } from './catalog'
+import type { PublicationEvent } from './types'
 import { publicationContentDigest } from './lifecycle'
 import { randomUUID } from 'node:crypto'
 import type {
@@ -251,7 +253,41 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
     return queuedMutation
   }
 
+  function snapshot(state: LocalState, article: PublicationArticleRecord, event?: PublicationEvent) {
+    if (!event) return
+    const previous = state.versions.reduce((max, version) => version.articleId === article.id ? Math.max(max,version.versionNumber) : max,0)
+    const {publicationReview, ...articleMetadata} = article.metadata
+    state.versions.unshift({
+      ...event, id: randomUUID(), articleId: article.id, versionNumber: previous+1,
+      title: article.title, slug: article.slug, contentMarkdown: article.contentMarkdown, status: article.status,
+      createdAt: new Date().toISOString(), metadata: { ...event.metadata, articleMetadata, category: article.category, tags: article.tags },
+    })
+  }
+
+  // The authoring engine and reader can be separate processes. An atomic file
+  // replacement invalidates the projection before the next request in either.
+  let projection: {key:string; cards:Promise<PublicationCard[]>} | undefined
+  async function catalogCards() {
+    const stamp = await stat(localStateFile,{bigint:true}).catch((e: NodeJS.ErrnoException)=>{
+      if(e.code!=='ENOENT') throw e
+      return null
+    })
+    const key = stamp ? [stamp.dev,stamp.ino,stamp.size,stamp.mtimeNs,stamp.ctimeNs].join('/') : ''
+    if(projection && key && key===projection.key) return projection.cards
+    const cards = ensureLocalState().then(state=>state.articles.filter(a=>a.status==='published')
+      .sort(compareArticlePositions).map(publicationCard))
+    projection={key,cards}
+    try {return await cards}
+    catch(error) {if(projection?.cards===cards) projection=undefined; throw error}
+  }
+
   const publicationStore: PublicationStore = {
+    async listCatalog(query) {
+      return structuredClone(filterCatalog(await catalogCards(), query))
+    },
+    async listSitemap(offset,limit) {
+      return (await catalogCards()).slice(offset,offset+limit).map(({slug,updatedAt})=>({slug,updatedAt}))
+    },
     async listArticles(options: PublicationArticleListOptions = {}) {
       const state = await ensureLocalState()
       const limit = clampLimit(options.limit, 50, 100)
@@ -281,10 +317,11 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
       )
     },
 
-    async createArticle(input: PublicationArticleRecord) {
+    async createArticle(input, event) {
       return updateLocalState((state) => {
         if (state.articles.some(article => article.id === input.id || article.slug === input.slug)) throw new PublicationApiError(409, 'article_conflict', 'Article ID and slug must be unique.')
         state.articles.unshift(input)
+        snapshot(state,input,event)
         return input
       })
     },
@@ -302,12 +339,13 @@ export function createLocalPublicationPlatform(options: LocalPublicationPlatform
       })
     },
 
-    async updateArticleIfMatches(expected, updates) {
+    async updateArticleIfMatches(expected, updates, event) {
       return updateLocalState(state => {
         const article = state.articles.find(entry => entry.id === expected.id)
         if (!article || publicationContentDigest(article, true) !== publicationContentDigest(expected, true)) return null
         if (updates.slug && state.articles.some(entry => entry.id !== expected.id && entry.slug === updates.slug)) throw new PublicationApiError(409, 'article_conflict', 'Article slug must be unique.')
         Object.assign(article, updates)
+        snapshot(state,article,event)
         return article
       })
     },

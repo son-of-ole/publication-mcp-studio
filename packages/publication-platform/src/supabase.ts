@@ -1,3 +1,4 @@
+import { publicationCard } from './catalog'
 import { articleTimestamp, parsePublicationCursor } from './pagination'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
@@ -37,6 +38,9 @@ WITH CHECK (bucket_id <> 'article-assets');
 
 /** Apply after provisioning tables. All provider-client access goes through the engine. */
 export const SUPABASE_PRIVATE_ENGINE_SQL = `${SUPABASE_PRIVATE_MEDIA_SQL}
+GRANT EXECUTE ON FUNCTION public.publication_update_v1(jsonb,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.publication_catalog_v1(jsonb) TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.articles, public.publication_article_versions, public.publication_api_tokens, public.publication_api_audit_log, public.publication_media_assets TO service_role;
 DO $publication_private$
 DECLARE table_name text;
 BEGIN
@@ -153,6 +157,7 @@ function articleRecordToColumns(input: PublicationArticleRecord) {
     title: input.title,
     slug: input.slug,
     content_markdown: input.contentMarkdown,
+    publication_card: publicationCard(input),
     metadata: input.metadata ?? {},
     category: input.category ?? null,
     tags: input.tags ?? [],
@@ -160,20 +165,6 @@ function articleRecordToColumns(input: PublicationArticleRecord) {
     created_at: input.createdAt,
     updated_at: input.updatedAt,
   }
-}
-
-function articleUpdatesToColumns(updates: Partial<PublicationArticleRecord>) {
-  const out: Record<string, unknown> = {}
-  if (updates.title !== undefined) out.title = updates.title
-  if (updates.slug !== undefined) out.slug = updates.slug
-  if (updates.contentMarkdown !== undefined) out.content_markdown = updates.contentMarkdown
-  if (updates.metadata !== undefined) out.metadata = updates.metadata
-  if (updates.category !== undefined) out.category = updates.category
-  if (updates.tags !== undefined) out.tags = updates.tags
-  if (updates.status !== undefined) out.status = updates.status
-  if (updates.createdAt !== undefined) out.created_at = updates.createdAt
-  if (updates.updatedAt !== undefined) out.updated_at = updates.updatedAt
-  return out
 }
 
 type SupabaseArticleQuery = {
@@ -250,6 +241,16 @@ function createSupabaseServiceClient() {
 }
 
 const publicationStore: PublicationStore = {
+  async listCatalog(filters) {
+    const {data,error} = await createSupabaseServiceClient().rpc('publication_catalog_v1',{filters})
+    if (error) throw new PublicationApiError(500,'catalog_failed',error.message)
+    return data
+  },
+  async listSitemap(offset,limit) {
+    const {data,error} = await createSupabaseServiceClient().from('articles').select('slug,updated_at').eq('status','published').order('slug').range(offset,offset+limit-1)
+    if(error) throw new PublicationApiError(500,'sitemap_failed',error.message)
+    return (data ?? []).map(row=>({slug:row.slug,updatedAt:asTimestamp(row.updated_at)}))
+  },
   async listArticles(options: PublicationArticleListOptions = {}) {
     const supabase = createSupabaseServiceClient()
     const limit = options.limit && !Number.isNaN(options.limit) ? Math.min(100, Math.max(1, Math.floor(options.limit))) : 50
@@ -314,40 +315,30 @@ const publicationStore: PublicationStore = {
     return data ? normalizeArticleRow(data as Record<string, unknown>) : null
   },
 
-  async createArticle(input: PublicationArticleRecord) {
+  async createArticle(input, event) {
     const supabase = createSupabaseServiceClient()
-    const { data, error } = await supabase.from('articles').insert(articleRecordToColumns(input)).select('*').single()
+    const { data, error } = await supabase.from('articles').insert({...articleRecordToColumns(input),publication_event:event || null}).select('*').single()
     if (error) {
       throw new PublicationApiError(500, 'article_create_failed', error.message, error)
     }
     return normalizeArticleRow(data as Record<string, unknown>)
   },
 
-  async updateArticle(id: string, updates: Partial<PublicationArticleRecord>) {
-    const supabase = createSupabaseServiceClient()
-    const { data, error } = await supabase
-      .from('articles')
-      .update(articleUpdatesToColumns(updates))
-      .eq('id', id)
-      .select('*')
-      .single()
-    if (error) {
-      throw new PublicationApiError(500, 'article_update_failed', error.message, error)
-    }
-    return normalizeArticleRow(data as Record<string, unknown>)
+  async updateArticle(id, updates) {
+    const current = await publicationStore.getArticleByIdentifier(id)
+    if (!current) throw new PublicationApiError(404,'article_not_found','Article not found.')
+    const updated = await publicationStore.updateArticleIfMatches!(current,updates)
+    if (!updated) throw new PublicationApiError(409,'article_changed','Article changed during update.')
+    return updated
   },
 
-  async updateArticleIfMatches(expected, updates) {
-    const supabase = createSupabaseServiceClient()
-    let query = supabase.from('articles').update(articleUpdatesToColumns(updates))
-      .eq('id', expected.id).eq('title', expected.title).eq('slug', expected.slug)
-      .eq('content_markdown', expected.contentMarkdown).eq('status', expected.status)
-      .eq('metadata', JSON.stringify(expected.metadata))
-      .eq('tags', `{${expected.tags.map(tag => JSON.stringify(tag)).join(',')}}`)
-    query = expected.category === null ? query.is('category', null) : query.eq('category', expected.category)
-    const { data, error } = await query.select('*').maybeSingle()
-    if (error) throw new PublicationApiError(500, 'article_update_failed', error.message)
-    return data ? normalizeArticleRow(data as Record<string, unknown>) : null
+  async updateArticleIfMatches(expected, updates, event) {
+    const {data,error}=await createSupabaseServiceClient().rpc('publication_update_v1',{
+      expected:articleRecordToColumns(expected),
+      replacement:{...articleRecordToColumns({...expected,...updates}),publication_event:event || null}
+    }).maybeSingle()
+    if (error) throw new PublicationApiError(500,'article_update_failed',error.message)
+    return data ? normalizeArticleRow(data as Record<string,unknown>) : null
   },
 
   async deleteArticle(id: string) {

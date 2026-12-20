@@ -1,6 +1,6 @@
 import { parsePublicationTags, publicationCursor } from './pagination'
 import { alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, requirePublishable, publicationMetadataForWrite, publicationSummary } from './article'
-import { assertPublicationMutation, publishInitialArticle, requireDraftMutation, updatePublicationIfUnchanged } from './lifecycle'
+import { publicationEvent, assertPublicationMutation, publishInitialArticle, requireDraftMutation, updatePublicationIfUnchanged } from './lifecycle'
 import { PUBLICATION_JSON_LIMIT, readPublicationJson } from './limits'
 import { executePublicationMcp } from './mcp'
 import { randomUUID } from 'node:crypto'
@@ -153,12 +153,12 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           article.metadata.publishedAt = now
           article.metadata.publicationEpoch = randomUUID()
         }
-        return json({ article: await options.platform.publicationStore.createArticle(article) }, 201)
+        return json({ article: await options.platform.publicationStore.createArticle(article, publicationEvent('create',actor)) }, 201)
       }
 
       const articleActionMatch = /^\/articles\/([^/]+)\/(publish|unpublish)$/.exec(routePath)
       if (articleActionMatch && request.method === 'POST') {
-        await authenticate(request, ['articles:publish'])
+        const actor = await authenticate(request, ['articles:publish'])
         const identifier = decodeURIComponent(articleActionMatch[1])
         const existing = await options.platform.publicationStore.getArticleByIdentifier(identifier)
         if (!existing) {
@@ -167,14 +167,14 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
         if (articleActionMatch[2] === 'publish') {
           const body = request.body ? await readJson(request) : {}
           const article = await publishInitialArticle(options.platform.publicationStore, existing, {
-            expectedDigest: body.expectedDigest, requireReview: options.requireReview, media: options.platform.mediaStore,
+            actor, expectedDigest: body.expectedDigest, requireReview: options.requireReview, media: options.platform.mediaStore,
           })
           return json({ article })
         }
         if (existing.status === 'draft') return json({ article: existing })
         return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, {
           status: 'draft', metadata: { ...existing.metadata, publicationEpoch: randomUUID() }, updatedAt: new Date().toISOString(),
-        }) })
+        },publicationEvent('unpublish',actor)) })
       }
 
       const articleMatch = /^\/articles\/([^/]+)$/.exec(routePath)
@@ -218,7 +218,7 @@ export function createPublicationFetchHandler(options: PublicationFetchHandlerOp
           updates.metadata.publishedAt ??= updates.updatedAt
           updates.metadata.publicationEpoch = randomUUID()
         }
-        return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, updates) })
+        return json({ article: await updatePublicationIfUnchanged(options.platform.publicationStore, existing, updates, publicationEvent('update',actor)) })
       }
 
       if (articleMatch && request.method === 'DELETE') {

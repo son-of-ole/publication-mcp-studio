@@ -9,7 +9,7 @@ import {
 } from './publications.js'
 import { getPublicationPlatform } from './publication-platform.js'
 import {
-  alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
+  publicationEvent, alignedMarkdown, articleFields, assertArticleSlug, assertSlugChange, publicationSummary,
   publishInitialArticle, requireDraftMutation, requirePublishable, publicationCursor, assertPublicationMutation, assertPublicationPermission, updatePublicationIfUnchanged } from '@publication-mcp-studio/platform'
 import type {
   PublicationArticleRecord,
@@ -29,7 +29,6 @@ import {
 } from './publication-token-registry.js'
 import { resolvePublicationAuthSkillAccess } from './publication-skills.js'
 import {
-  createPublicationArticleVersionSnapshot,
   listPublicationArticleVersions as listPublicationVersionsFromStore,
   restorePublicationArticleVersion as restorePublicationVersionFromStore,
 } from './publication-versioning.js'
@@ -337,13 +336,7 @@ export async function createPublicationArticle(input: PublicationArticleMutation
   payload.contentMarkdown = alignedMarkdown(input, contentMarkdown, payload)
   const platform = getPublicationPlatform()
   await validateMutation(platform, payload)
-  const createdArticle = await platform.publicationStore.createArticle(payload)
-
-  await createPublicationArticleVersionSnapshot({
-    article: createdArticle,
-    sourceAction: 'create',
-    actor,
-  })
+  const createdArticle = await platform.publicationStore.createArticle(payload,publicationEvent('create',actor))
 
   return serializePublicationArticle(createdArticle)
 }
@@ -372,13 +365,7 @@ export async function updatePublicationArticle(
   const platform = getPublicationPlatform()
   await assertSlugChange(platform, existingArticle, payload.slug)
   await validateMutation(platform, payload)
-  const updatedArticle = await updatePublicationIfUnchanged(platform.publicationStore, existingArticle, payload)
-
-  await createPublicationArticleVersionSnapshot({
-    article: updatedArticle,
-    sourceAction: 'update',
-    actor,
-  })
+  const updatedArticle = await updatePublicationIfUnchanged(platform.publicationStore, existingArticle, payload, publicationEvent('update',actor))
 
   return serializePublicationArticle(updatedArticle)
 }
@@ -404,30 +391,22 @@ export async function publishPublicationArticle(identifier: string, actor?: Publ
   }
   const platform = getPublicationPlatform()
   const published = await publishInitialArticle(platform.publicationStore, existingArticle, {
-    media: platform.mediaStore, expectedDigest, requireReview: requireReview(),
+    actor, media: platform.mediaStore, expectedDigest, requireReview: requireReview(),
     contentMarkdown: composePublicationMarkdown(nextMetadata, existingDocument.body, existingDocument.customFrontmatter),
   })
   if (existingArticle.status === 'published') return serializePublicationArticle(published)
-  await createPublicationArticleVersionSnapshot({ article: published, sourceAction: 'publish', actor })
   return serializePublicationArticle(published)
 }
 
 export async function unpublishPublicationArticle(identifier: string, actor?: PublicationAuthContext) {
   assertPublicationPermission(actor, ['articles:publish'])
   const existing = await findPublicationArticle(identifier)
-  const draft = await updatePublicationIfUnchanged(getPublicationPlatform().publicationStore, existing, { status: 'draft', metadata: { ...existing.metadata, publicationEpoch: crypto.randomUUID() }, updatedAt: new Date().toISOString() })
-  await createPublicationArticleVersionSnapshot({ article: draft, sourceAction: 'unpublish', actor })
+  const draft = await updatePublicationIfUnchanged(getPublicationPlatform().publicationStore, existing, { status: 'draft', metadata: { ...existing.metadata, publicationEpoch: crypto.randomUUID() }, updatedAt: new Date().toISOString() },publicationEvent('unpublish',actor))
   return serializePublicationArticle(draft)
 }
 
 export async function deletePublicationArticle(identifier: string, actor?: PublicationAuthContext) {
   const existingArticle = await findPublicationArticle(identifier)
-
-  await createPublicationArticleVersionSnapshot({
-    article: existingArticle,
-    sourceAction: 'delete',
-    actor,
-  })
 
   await getPublicationPlatform().publicationStore.deleteArticle(existingArticle.id)
 

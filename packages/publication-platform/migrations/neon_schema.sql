@@ -1,6 +1,4 @@
--- Canonical Neon/Postgres schema for @publication-mcp-studio/platform.
--- This file is shipped with the npm package for hosts that prefer SQL migrations.
--- The same schema is also available programmatically through migrateNeonPublicationPlatform().
+-- Canonical publication schema. Also exported as NEON_PUBLICATION_SCHEMA_SQL.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -96,3 +94,106 @@ CREATE TABLE IF NOT EXISTS public.publication_media_assets (
   created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+CREATE OR REPLACE FUNCTION update_modified_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+DROP TRIGGER IF EXISTS update_articles_modtime ON public.articles;
+CREATE TRIGGER update_articles_modtime
+  BEFORE UPDATE ON public.articles
+  FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
+
+DROP TRIGGER IF EXISTS update_publication_api_tokens_modtime ON public.publication_api_tokens;
+CREATE TRIGGER update_publication_api_tokens_modtime
+  BEFORE UPDATE ON public.publication_api_tokens
+  FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
+
+DROP TRIGGER IF EXISTS update_publication_media_assets_modtime ON public.publication_media_assets;
+CREATE TRIGGER update_publication_media_assets_modtime
+  BEFORE UPDATE ON public.publication_media_assets
+  FOR EACH ROW EXECUTE PROCEDURE update_modified_column();
+
+ALTER TABLE public.articles
+  ADD COLUMN IF NOT EXISTS publication_card jsonb,
+  ADD COLUMN IF NOT EXISTS publication_event jsonb;
+CREATE INDEX IF NOT EXISTS articles_cursor_idx ON public.articles (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS articles_discovery_idx ON public.articles ((publication_card->>'publishedAt') DESC, slug) WHERE status='published';
+
+-- The article row lock serializes version assignment. Any insert failure
+-- aborts the article mutation in the same database transaction.
+CREATE OR REPLACE FUNCTION public.publication_snapshot_v1()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $snapshot$
+BEGIN
+  IF NEW.publication_event IS NOT NULL THEN
+    INSERT INTO public.publication_article_versions (
+      article_id, version_number, source_action, title, slug, content_markdown,
+      status, actor_label, actor_type, metadata
+    ) VALUES (
+      NEW.id, 1 + coalesce((SELECT max(version_number) FROM public.publication_article_versions WHERE article_id=NEW.id),0),
+      NEW.publication_event->>'sourceAction', NEW.title, NEW.slug, NEW.content_markdown,
+      NEW.status, NEW.publication_event->>'actorLabel', NEW.publication_event->>'actorType',
+      coalesce(NEW.publication_event->'metadata','{}'::jsonb) ||
+        jsonb_build_object('articleMetadata',NEW.metadata-'publicationReview','category',NEW.category,'tags',NEW.tags)
+    );
+  END IF;
+  RETURN NEW;
+END;
+$snapshot$;
+DROP TRIGGER IF EXISTS publication_snapshot ON public.articles;
+CREATE TRIGGER publication_snapshot AFTER INSERT OR UPDATE OF publication_event ON public.articles
+FOR EACH ROW EXECUTE FUNCTION public.publication_snapshot_v1();
+
+-- A POST body avoids PostgREST URL limits on long Markdown and attachment fields.
+CREATE OR REPLACE FUNCTION public.publication_update_v1(expected jsonb, replacement jsonb)
+RETURNS SETOF public.articles LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = '' AS $update$
+  UPDATE public.articles AS a SET
+    title=r.title, slug=r.slug, content_markdown=r.content_markdown,
+    metadata=r.metadata, category=r.category, status=r.status, tags=r.tags,
+    updated_at=r.updated_at, publication_event=r.publication_event, publication_card=r.publication_card
+  FROM jsonb_populate_record(null::public.articles,expected) e,
+       jsonb_populate_record(null::public.articles,replacement) r
+  WHERE a.id=e.id AND a.title=e.title AND a.slug=e.slug
+    AND a.content_markdown=e.content_markdown AND a.metadata=e.metadata
+    AND a.status=e.status AND a.tags=e.tags AND a.category IS NOT DISTINCT FROM e.category
+  RETURNING a.*;
+$update$;
+REVOKE EXECUTE ON FUNCTION public.publication_update_v1(jsonb,jsonb) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.publication_catalog_v1(filters jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $catalog$
+  WITH cards AS MATERIALIZED (
+    SELECT coalesce(publication_card,jsonb_build_object(
+      'title',title,'tags',tags,'category',category,'publishedAt',created_at,
+      'readingMinutes',1,'description','','subtitle','','authors','[]'::jsonb,
+      'collections','[]'::jsonb,'featured',false
+    )) || jsonb_build_object('slug',slug,'updatedAt',updated_at) AS card
+    FROM public.articles WHERE status='published'
+  ), matches AS (
+    SELECT card FROM cards
+    WHERE (filters->>'exclude' IS NULL OR card->>'slug' <> filters->>'exclude')
+      AND (filters->>'category' IS NULL OR card->>'category'=filters->>'category')
+      AND (filters->>'author' IS NULL OR (card->'authors') ? (filters->>'author'))
+      AND (filters->>'tag' IS NULL OR (card->'tags') ? (filters->>'tag'))
+      AND (filters->>'collection' IS NULL OR (card->'collections') ? (filters->>'collection'))
+      AND (filters->>'search' IS NULL OR strpos(lower(concat_ws(' ',card->>'title',card->>'subtitle',card->>'description',
+        card->>'category',card->>'authors',card->>'collections',card->>'tags')), lower(filters->>'search')) > 0)
+  ), page AS (
+    SELECT card FROM matches
+    ORDER BY CASE WHEN filters->>'recent'='true' THEN false ELSE (card->>'featured')::boolean END DESC,
+        card->>'publishedAt' DESC, card->>'slug'
+    LIMIT least(100,greatest(1,(filters->>'limit')::int)) OFFSET greatest(0,(filters->>'offset')::int)
+  )
+  SELECT jsonb_build_object(
+    'articles',coalesce((SELECT jsonb_agg(card) FROM page),'[]'::jsonb),
+    'total',(SELECT count(1) FROM matches),'limit',(filters->>'limit')::int,'offset',(filters->>'offset')::int,
+    'tags',ARRAY(SELECT DISTINCT jsonb_array_elements_text(card->'tags') FROM cards ORDER BY 1 LIMIT 60),
+    'categories',ARRAY(SELECT DISTINCT card->>'category' FROM cards WHERE card->>'category' IS NOT NULL ORDER BY 1 LIMIT 60),
+    'collections',ARRAY(SELECT DISTINCT jsonb_array_elements_text(card->'collections') FROM cards ORDER BY 1 LIMIT 60)
+  );
+$catalog$;
+REVOKE EXECUTE ON FUNCTION public.publication_catalog_v1(jsonb) FROM PUBLIC;

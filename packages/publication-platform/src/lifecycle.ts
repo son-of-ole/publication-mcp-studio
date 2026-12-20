@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { requirePublishable } from './article'
 import { PublicationApiError } from './errors'
-import type { PublicationArticleRecord, PublicationAuthContext, PublicationStore, MediaStore } from './types'
+import type { PublicationArticleRecord, PublicationAuthContext, PublicationStore, MediaStore, PublicationEvent } from './types'
 import type { PublicationTokenScope } from './token-scopes'
 
 export function assertPublicationPermission(actor: Pick<PublicationAuthContext, 'scopes'> | undefined, scopes: PublicationTokenScope[]) {
@@ -29,9 +29,13 @@ export function publicationContentDigest(article: PublicationArticleRecord, incl
   return createHash('sha256').update(canonical({ id, title, slug, contentMarkdown, status, metadata: includeWorkflow ? metadata : content, category, tags })).digest('hex')
 }
 
-export async function updatePublicationIfUnchanged(store: PublicationStore, expected: PublicationArticleRecord, updates: Partial<PublicationArticleRecord>) {
+export function publicationEvent(sourceAction: string, actor?: PublicationAuthContext, metadata?: Record<string, unknown>): PublicationEvent {
+  return { sourceAction, actorLabel: actor?.label || null, actorType: actor?.tokenType || null, metadata }
+}
+
+export async function updatePublicationIfUnchanged(store: PublicationStore, expected: PublicationArticleRecord, updates: Partial<PublicationArticleRecord>, event?: PublicationEvent) {
   if (!store.updateArticleIfMatches) throw new PublicationApiError(501, 'conditional_publication_unavailable', 'This adapter must implement atomic conditional mutation.')
-  const article = await store.updateArticleIfMatches(expected, updates)
+  const article = await store.updateArticleIfMatches(expected, updates, event)
   if (!article) throw new PublicationApiError(409, 'article_changed', 'Article changed during this operation. Read it again before retrying.')
   return article
 }
@@ -44,7 +48,7 @@ export async function createPublicationRevision(store: PublicationStore, identif
   const id = randomUUID(), now = new Date().toISOString()
   return store.createArticle({ ...original, id, slug: `${original.slug}-revision-${id.slice(0, 8)}`, status: 'draft', createdAt: now, updatedAt: now,
     metadata: { ...original.metadata, publicationRevision: { articleId: original.id, baseDigest: publicationContentDigest(original) } },
-  })
+  }, publicationEvent('revision.create',actor))
 }
 
 export async function preparePublication(store: PublicationStore, identifier: string, actor: PublicationAuthContext, media?: MediaStore) {
@@ -77,7 +81,7 @@ export function requireDraftMutation(status: string | undefined, reviewRequired:
 }
 
 export async function publishInitialArticle(store: PublicationStore, existing: PublicationArticleRecord, options: {
-  expectedDigest?: unknown; requireReview?: boolean; media?: MediaStore; contentMarkdown?: string
+  actor?: PublicationAuthContext; expectedDigest?: unknown; requireReview?: boolean; media?: MediaStore; contentMarkdown?: string
 } = {}) {
   checkFirstReview(existing, options.expectedDigest, options.requireReview)
   if (existing.status === 'published') return existing
@@ -86,7 +90,7 @@ export async function publishInitialArticle(store: PublicationStore, existing: P
   return updatePublicationIfUnchanged(store, existing, {
     status: 'published', contentMarkdown: options.contentMarkdown ?? existing.contentMarkdown,
     metadata: { ...existing.metadata, publishedAt: existing.metadata.publishedAt ?? now, publicationEpoch: randomUUID() }, updatedAt: now,
-  })
+  }, publicationEvent('publish',options.actor))
 }
 
 export async function publishPublicationRevision(store: PublicationStore, identifier: string, expectedDigest: string, actor: PublicationAuthContext, media?: MediaStore) {
@@ -104,7 +108,7 @@ export async function publishPublicationRevision(store: PublicationStore, identi
   const published = await store.updateArticleIfMatches(original, {
     title: draft.title, contentMarkdown: draft.contentMarkdown, metadata: { ...metadata, publicationEpoch: randomUUID() }, category: draft.category, tags: draft.tags,
     status: 'published', updatedAt: new Date().toISOString(),
-  })
+  }, publicationEvent('revision.publish',actor))
   if (!published) throw new PublicationApiError(409, 'publication_changed', 'Live article changed during publication. Create a fresh revision.')
   // Retain the private revision for history. Its old base digest prevents replay.
   return published

@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { createPublicationAssetTools, PUBLICATION_ASSET_TOOLS, publicationAssetToolScope, readPublicationToken } from '@publication-mcp-studio/platform'
 import { getPublicationPlatform } from '../../../publication-lib/publication-platform.js'
-import { createPublicationArticleVersionSnapshot } from '../../../publication-lib/publication-versioning.js'
 import { createRevision, prepare, publishRevision } from '../../../publication-lib/publication-lifecycle.js'
 import path from 'node:path'
 import { generatePublicationDraft } from '../../../publication-lib/publication-agent.js'
@@ -625,7 +624,6 @@ async function callTool(toolName: string, args: Record<string, unknown>, auth: P
     const key = `${process.env.PUBLICATION_PLATFORM_ADAPTER}:${process.env.PUBLICATION_LOCAL_ROOT_DIR}`
     if (!assetTools || key !== assetContextKey) { assetTools = createPublicationAssetTools(getPublicationPlatform()); assetContextKey = key }
     const result = await assetTools(toolName, args, auth, ownerKey)
-    if ((toolName === 'attach_media' || toolName === 'detach_media') && 'article' in result && result.article) await createPublicationArticleVersionSnapshot({ article: result.article, sourceAction: toolName, actor: auth })
     return result
   }
   switch (toolName) {

@@ -96,6 +96,14 @@
     "./stdio": {
       "types": "./dist/stdio.d.ts",
       "import": "./dist/stdio.js"
+    },
+    "./presentation": {
+      "types": "./dist/presentation.d.ts",
+      "import": "./dist/presentation.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "import": "./dist/catalog.js"
     }
   },
   "publishConfig": {
@@ -105,8 +113,8 @@
     "publication-mcp": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsup src/index.ts src/local.ts src/neon.ts src/supabase.ts src/template.ts src/types.ts src/errors.ts src/auth.ts src/frontmatter.ts src/http.ts src/public.ts src/stdio.ts src/assets.ts src/attachments.ts src/media-storage.ts src/token-scopes.ts src/cli.ts --format esm --dts --clean --sourcemap",
-    "dev": "tsup src/index.ts src/local.ts src/neon.ts src/supabase.ts src/template.ts src/types.ts src/errors.ts src/auth.ts src/frontmatter.ts src/http.ts src/public.ts src/stdio.ts src/assets.ts src/attachments.ts src/media-storage.ts src/token-scopes.ts src/cli.ts --format esm --dts --sourcemap --watch",
+    "build": "tsup src/index.ts src/presentation.ts src/catalog.ts src/local.ts src/neon.ts src/supabase.ts src/template.ts src/types.ts src/errors.ts src/auth.ts src/frontmatter.ts src/http.ts src/public.ts src/stdio.ts src/assets.ts src/attachments.ts src/media-storage.ts src/token-scopes.ts src/cli.ts --format esm --dts --clean --sourcemap",
+    "dev": "tsup src/index.ts src/presentation.ts src/catalog.ts src/local.ts src/neon.ts src/supabase.ts src/template.ts src/types.ts src/errors.ts src/auth.ts src/frontmatter.ts src/http.ts src/public.ts src/stdio.ts src/assets.ts src/attachments.ts src/media-storage.ts src/token-scopes.ts src/cli.ts --format esm --dts --sourcemap --watch",
     "test": "tsx --test test/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "pnpm run build && pnpm run test && node scripts/verify-tarball.mjs"
@@ -114,13 +122,16 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1155.0",
     "@neondatabase/serverless": "^1.2.0",
-    "@supabase/supabase-js": "^2.118.0"
+    "@supabase/supabase-js": "^2.118.0",
+    "@citation-js/core": "0.7.21",
+    "@citation-js/plugin-csl": "0.7.22"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "tsup": "^8.5.1",
     "tsx": "catalog:",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "@electric-sql/pglite": "0.6.3"
   },
   "engines": {
     "node": ">=24"

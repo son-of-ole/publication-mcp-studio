@@ -285,8 +285,24 @@ test('production website serves public HTML/Markdown/discovery while preserving 
     const xml = await (await fetch(`${webOrigin}/sitemap.xml`)).text()
     assert.equal((xml.match(/<loc>/g) || []).length, 106)
     assert.match(xml, /page-103/)
-    const directory = await (await fetch(`${webOrigin}/publications`)).text()
-    assert.match(directory, /href="\/publications\/page-103"/)
+    let link: string | undefined = '/publications'
+    const seen = new Set<string>()
+    let pages = 0
+    while (link) {
+      const directory: string = await (await fetch(webOrigin + link)).text()
+      assert.doesNotMatch(directory, /publication-data|contentMarkdown/)
+      const slugs = [...directory.matchAll(/<h2><a href="\/publications\/([^"]+)"/g)].map(m => m[1])
+      assert.ok(slugs.length <= 12 && slugs.length > 0)
+      for (const slug of slugs) {
+        assert.ok(!seen.has(slug))
+        seen.add(slug)
+      }
+      link = /rel="next" href="([^"]+)"/.exec(directory)?.[1].replaceAll('&amp;', '&')
+      assert.ok(++pages <= 9)
+    }
+    assert.equal(pages, 9)
+    assert.equal(seen.size, 105)
+    assert.ok(seen.has('page-103') && seen.has(record.slug))
     assert.match(await (await fetch(`${webOrigin}/robots.txt`)).text(), /Sitemap: https:\/\/publisher.example\/sitemap.xml/)
   })
   await t.test('edits appear immediately and unpublishing removes HTML, Markdown and sitemap entries', async () => {
