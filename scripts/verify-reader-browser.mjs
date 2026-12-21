@@ -29,7 +29,37 @@ export async function exerciseReader(browser, origin, output = 'output/playwrigh
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       page.url(),
     )
+  async function checkSearchLayout() {
+    const layout = await page.locator('form.search').evaluate((form) => {
+      const label = form.querySelector('label')
+      const input = form.querySelector('input[type=search]')
+      const style = getComputedStyle(input, '::placeholder')
+      const canvas = document.createElement('canvas').getContext('2d')
+      canvas.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+      const text = canvas.measureText(input.placeholder).width
+      const available =
+        input.clientWidth -
+        parseFloat(getComputedStyle(input).paddingLeft) -
+        parseFloat(getComputedStyle(input).paddingRight)
+      const title = document.querySelector('.lead h2').getBoundingClientRect()
+      return {
+        width: innerWidth,
+        labelHeight: label.clientHeight,
+        lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+        available,
+        text,
+        visible: title.bottom < innerHeight,
+      }
+    })
+    assert.ok(
+      layout.labelHeight <= Math.ceil(layout.lineHeight) + 1,
+      'Search label wrapped ' + JSON.stringify(layout),
+    )
+    assert.ok(layout.available >= layout.text, 'Search hint clipped ' + JSON.stringify(layout))
+    assert.ok(layout.visible, 'First story title below the fold ' + JSON.stringify(layout))
+  }
   await page.goto(origin + '/publications')
+  await checkSearchLayout()
   assert.equal(await page.locator('.story').count(), 12)
   assert.equal(
     await page
@@ -104,6 +134,7 @@ export async function exerciseReader(browser, origin, output = 'output/playwrigh
     await page.setViewportSize({ width, height: 844 })
     await page.goto(origin + '/publications')
     await noOverflow()
+    await checkSearchLayout()
     if (width === 390) await shot('mobile-directory')
     await page.locator('.lead h2 a').click()
     await noOverflow()

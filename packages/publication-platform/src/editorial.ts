@@ -424,7 +424,6 @@ export async function runDuePublications(
             actor,
             expectedDigest: review.digest,
             media: platform.mediaStore,
-            stampDate: true,
           })
       const notification = await notifyEditorial(options, {
         action: 'published',

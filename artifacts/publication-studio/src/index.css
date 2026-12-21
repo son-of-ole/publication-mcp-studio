@@ -165,20 +165,24 @@ footer {
   background: white;
 }
 .search label {
+  flex: none;
+  white-space: nowrap;
   font-size: 0.82rem;
   font-weight: 550;
   margin-left: 1rem;
   border-right: 1px solid var(--line);
   padding-right: 0.6rem;
 }
-.search input {
-  width: 100%;
+.search input[type='search'] {
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   padding: 0.65rem 0 0.65rem 0.6rem;
   font-size: 0.9rem;
   outline: 0;
 }
 .search button {
+  flex: none;
   padding: 0.7rem 1rem 0.7rem 0.8rem;
   color: var(--accent);
 }
@@ -691,7 +695,7 @@ summary::-webkit-details-marker {
   .search {
     flex: auto;
   }
-  .search input {
+  .search input[type='search'] {
     font-size: 1rem;
   }
   .search label {

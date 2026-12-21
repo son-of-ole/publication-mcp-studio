@@ -344,6 +344,8 @@ for (const host of ['reference', 'portable'])
         expectedDigest: check.digest,
       })
       assert.equal(sent.result.structuredContent.article.status, 'published')
+      assert.equal(sent.result.structuredContent.article.contentMarkdown, check.article.contentMarkdown)
+      assert.ok(sent.result.structuredContent.article.metadata.publishedAt)
       assert.equal((await client.getArticle(id)).article.metadata.privateNote, 'Desk note 2026')
       const feed = createPublishedPublicationFetchHandler(platform.publicationStore)
       for (const path of ['/articles', '/articles/reviewed']) {

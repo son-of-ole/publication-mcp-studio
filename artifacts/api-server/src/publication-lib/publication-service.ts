@@ -379,7 +379,10 @@ export async function publishPublicationArticle(identifier: string, actor?: Publ
   const platform = getPublicationPlatform()
   const published = await publishInitialArticle(platform.publicationStore, existingArticle, {
     actor, media: platform.mediaStore, expectedDigest, requireReview: requireReview(),
-    requireApproval:process.env.PUBLICATION_REQUIRE_APPROVAL==='true',stampDate:true,
+    requireApproval: process.env.PUBLICATION_REQUIRE_APPROVAL === 'true',
+    // Preserve the saved source byte for byte on reviewed releases. The public
+    // Markdown projection already includes the first-publication timestamp.
+    stampDate: expectedDigest === undefined && !existingArticle.metadata.publicationReview,
   })
   return serializePublicationArticle(published)
 }

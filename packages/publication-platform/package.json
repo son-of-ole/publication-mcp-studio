@@ -19,7 +19,6 @@
     "neon",
     "supabase"
   ],
-  "sideEffects": false,
   "files": [
     "dist",
     "migrations",

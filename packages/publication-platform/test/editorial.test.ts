@@ -158,6 +158,7 @@ test('scheduled publication survives restart, reaches due time once, and can be 
   assert.doesNotMatch(await (await read()).text(), /keyHash|publicationHistory|publicationReview|scheduledBy/)
   const saved = (await store.getArticleByIdentifier(draft.id))!
   assert.equal(saved.metadata.publishedAt, '2026-12-08T12:10:00.000Z')
+  assert.equal(saved.contentMarkdown, draft.contentMarkdown)
   assert.equal(saved.metadata.publicationReview, undefined)
   assert.equal(
     (await platform.versionStore.listVersions(draft.id)).filter((v) => v.sourceAction === 'publish').length,
