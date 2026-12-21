@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
-import { port, root } from './lib/packed-example.mjs'
+import { port } from './lib/packed-example.mjs'
+import { prepareServiceArtifacts } from './lib/service-artifacts.mjs'
 import { mailCapture } from './lib/mail-capture.mjs'
 import { createPublicationClient } from '../packages/publication-client/dist/index.js'
 import { createPublicationReader } from '../packages/publication-client/dist/reader.js'
@@ -49,17 +50,16 @@ const engineEnv = {
   PUBLICATION_REVIEW_EMAIL_FROM: 'editor@example.invalid',
   PUBLICATION_REVIEW_EMAIL_TO: 'desk@example.invalid',
 }
-const start = (script, environment) => {
-  const child = spawn(process.execPath, [join(root, script)], {
+const start = ({ cwd, entry }, environment) => {
+  const child = spawn(process.execPath, [entry], {
     env: environment,
-    cwd: root,
+    cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   for (const stream of [child.stdout, child.stderr])
     stream.on('data', (chunk) => messages.push(String(chunk)))
   return child
 }
-const bootEngine = () => start('artifacts/api-server/dist/index.mjs', engineEnv)
 const stop = async (child) => {
   if (!child || child.exitCode !== null || child.signalCode !== null) return
   const stopped = once(child, 'exit')
@@ -85,11 +85,13 @@ async function ready(child, url, expected = 200) {
 }
 let engine, site
 try {
+  const services = await prepareServiceArtifacts(directory)
+  const bootEngine = () => start(services.engine, engineEnv)
   engine = bootEngine()
   await ready(engine, origin + '/api/readyz')
   await ready(engine, origin + '/api/healthz')
   await ready(engine, feed + '/healthz')
-  site = start('artifacts/publication-studio/server.mjs', {
+  site = start(services.website, {
     ...env,
     PORT: String(webPort),
     PUBLICATION_SITE_URL: canonical,
@@ -142,6 +144,19 @@ try {
   const page = await (await fetch(website + '/publications/' + article.slug)).text()
   assert.ok(page.includes(canonical + '/publications/' + article.slug))
   assert.match(page, /The Observation Post/)
+  const social = await fetch(website + '/social/ice-returns.png')
+  assert.equal(social.status, 200)
+  assert.equal(social.headers.get('content-type'), 'image/png')
+  const card = Buffer.from(await social.arrayBuffer())
+  assert.equal(card.readUInt32BE(16), 1200)
+  assert.equal(card.readUInt32BE(20), 630)
+  for (const extension of ['js', 'css']) {
+    const path = page.match(new RegExp('(/assets/[^" ]+\\.' + extension + ')'))?.[1]
+    assert.ok(path, 'Missing built ' + extension + ' link')
+    const asset = await fetch(website + path)
+    assert.equal(asset.status, 200)
+    assert.ok((await asset.arrayBuffer()).byteLength > 100)
+  }
   assert.match(await reader.getMarkdown(article.slug), /Observations/)
   assert.match(await (await fetch(website + asset.publicUrl)).text(), /North,48/)
   assert.equal(
@@ -157,13 +172,15 @@ try {
     '/publications/ice-returns',
     '/content/articles/ice-returns',
     '/publications/ice-returns.md',
+    '/social/ice-returns.png',
     asset.publicUrl,
   ])
     assert.equal((await fetch(website + path)).status, 404, path)
   for (const text of [login.password, engineEnv.PUBLICATION_API_SECRET, owner.token.token, invite.reviewUrl])
     assert.ok(!messages.join('').includes(text))
+  if (process.argv.includes('--stage')) await services.stage()
   console.log(
-    'Compiled engine and reader passed strict approval, four loopback email captures, scheduled release after restart, exact source, media and withdrawal.',
+    'Installed engine and reader passed strict approval, four loopback email captures, scheduled release after restart, exact source, media and withdrawal.',
   )
 } catch (error) {
   console.error(

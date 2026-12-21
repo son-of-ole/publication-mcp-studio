@@ -3,12 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "files": [
+    "dist",
+    "server.mjs",
+    "start-website.mjs",
+    "website-env.mjs"
+  ],
   "scripts": {
     "dev": "vite --config vite.config.ts",
-    "build": "vite build --config vite.config.ts && vite build --config vite.config.ts --ssr src/entry-public.tsx --outDir dist/server",
-    "serve": "node ../../scripts/start-website.mjs",
+    "build": "vite build --config vite.config.ts && node build-reader.mjs --reference",
+    "serve": "node start-website.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node ../../scripts/start-website.mjs",
+    "start": "node start-website.mjs",
     "test": "pnpm run build && tsx --test test/**/*.test.ts"
   },
   "devDependencies": {

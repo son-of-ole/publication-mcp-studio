@@ -1,9 +1,7 @@
-import { readerBrand } from './brand.mjs'
 import express from 'express'
-import { createReaderMiddleware } from './published-content.mjs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { handlePublicRequest } from './dist/server/entry-public.js'
+import { handlePublicRequest, createReaderMiddleware, readerBrand } from './dist/server/entry-public.js'
 
 const publicDir = fileURLToPath(new URL('./dist/public/', import.meta.url))
 const template = await readFile(new URL('./dist/public/index.html', import.meta.url), 'utf8')
@@ -59,11 +57,16 @@ export function createPublicationWebsite({ siteUrl, branding, publishedOrigin = 
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  createPublicationWebsite({
+  const server = createPublicationWebsite({
     siteUrl: process.env.PUBLICATION_SITE_URL,
     branding: process.env.PUBLICATION_BRAND,
     publishedOrigin: process.env.PUBLICATION_PUBLISHED_ORIGIN,
   }).listen(Number(process.env.PORT || 19344), process.env.HOST || '0.0.0.0', () =>
     console.log('Publication website listening'),
   )
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.once(signal, () => {
+      server.close()
+      setTimeout(() => server.closeAllConnections(), 8_000).unref()
+    })
 }

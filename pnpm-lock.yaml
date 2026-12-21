@@ -80,7 +80,7 @@ importers:
     devDependencies:
       '@apidevtools/swagger-parser':
         specifier: 13.1.0
-        version: 13.1.0
+        version: 13.1.0(openapi-types@12.1.3)
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -90,6 +90,9 @@ importers:
       miniflare:
         specifier: 5.20261216.0
         version: 5.20261216.0
+      openapi-types:
+        specifier: 12.1.3
+        version: 12.1.3
       playwright:
         specifier: 1.66.1
         version: 1.66.1
@@ -461,6 +464,10 @@ importers:
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.5(@types/react@19.3.0)(react@19.1.0)
+    devDependencies:
+      react:
+        specifier: 'catalog:'
+        version: 19.1.0
 
   lib/api-spec:
     devDependencies:
@@ -3745,6 +3752,9 @@ packages:
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
+  openapi-types@12.1.3:
+    resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
+
   orval@8.44.0:
     resolution: {integrity: sha512-JqX774pjVGQUGDgtIvwAR82/j9Aet+phkb9Q8YsL18+UARgyzlXxJb8JyiV1Xpt5q55jZdbBOkJmn21/8sBqyQ==}
     engines: {node: '>=22.18.0'}
@@ -4611,7 +4621,7 @@ snapshots:
 
   '@apidevtools/swagger-methods@3.0.2': {}
 
-  '@apidevtools/swagger-parser@13.1.0':
+  '@apidevtools/swagger-parser@13.1.0(openapi-types@12.1.3)':
     dependencies:
       '@apidevtools/json-schema-ref-parser': 16.1.8(@types/json-schema@7.0.15)
       '@apidevtools/openapi-schemas': 2.1.0
@@ -4620,6 +4630,7 @@ snapshots:
       ajv: 8.20.0
       ajv-draft-04: 1.0.0(ajv@8.20.0)
       call-me-maybe: 1.0.2
+      openapi-types: 12.1.3
 
   '@asamuzakjp/css-color@4.1.2':
     dependencies:
@@ -7553,6 +7564,8 @@ snapshots:
   once@1.4.0:
     dependencies:
       wrappy: 1.0.2
+
+  openapi-types@12.1.3: {}
 
   orval@8.44.0(@tanstack/react-query@5.104.5(@types/react@19.3.0)(react@19.1.0))(prettier@3.9.10)(typescript@5.9.3)(zod@4.6.7):
     dependencies:

@@ -135,6 +135,10 @@ Extract [the Expo project](${projects[0]}) or [the Next.js, Astro, Express and R
 
 Expo Hosting needs a reachable HTTPS published feed. Native apps connect to the public website. Keep engine credentials off all reader hosts. You can deploy the reader separately from the authoring engine.
 
+## Reference services
+
+If you have the separate operator archives, see [the independent deployment guide](docs/publication-integration-guide.md#deploy-the-reference-processes-independently). For Expo Hosting you can use the published feed directly.
+
 ## Reference
 
 - [Installing SDKs in an existing application](docs/publication-integration-guide.md)

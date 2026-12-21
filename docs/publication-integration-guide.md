@@ -73,6 +73,14 @@ Use `serif` or `sans`, `grid` or `list`, a six-digit hex accent and 2–48 stori
 
 ## Deploy the reference processes independently
 
+From source, `pnpm stage:services` builds, packs and exercises the private engine and public website in separate clean directories. It writes two tested archives, `manifest.json` and `SHA256SUMS` to `output/releases/v1.0.0/services/`. This directory is separate from the SDK ZIP. Inspect the source revision and verify the checksums there.
+
+- Extract `publication-engine-1.0.0.tar.gz` on the trusted engine host. Apply the [store migration and policy](secure-operations.md) first for a SQL deployment. The private archive includes the base schema and Supabase policy SQL. Run `npm ci --omit=dev` and start the engine with `node --env-file=/private/path/to/engine.env dist/index.mjs`. Alternatively inject the private settings and run `npm start`. Ensure durable storage is separate from the release directory.
+- Extract `publication-website-1.0.0.tar.gz` on the public reader host. Run `npm ci --omit=dev` on the intended OS and architecture. Set `PUBLICATION_SITE_URL`, `PUBLICATION_PUBLISHED_ORIGIN` and optionally `PUBLICATION_BRAND`, `HOST` and `PORT`. Run `npm start`. The browser and server bundles are included. Express and Sharp are installed locally. The website needs no engine SDK, database or authoring credentials.
+- If Expo is the only reader host, use the [Expo project](../examples/expo/README.md) with the engine's published feed. A separate Node website is optional.
+
+### Running directly from source
+
 Build with `pnpm build`. Configure the engine with a private environment based on [the example](../.env.production.example). The engine and feed default to loopback. Put the engine behind its own HTTPS origin. Give the reader a direct route to the published feed. A remote Expo host needs an HTTPS feed it can reach.
 
 ```sh

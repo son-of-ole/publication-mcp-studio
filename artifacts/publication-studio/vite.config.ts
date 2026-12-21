@@ -71,6 +71,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
+    license: true,
   },
   server: {
     port,

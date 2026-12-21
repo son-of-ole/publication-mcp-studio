@@ -21,7 +21,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: node packages/publication-platform/scripts/verify-tarball.mjs
-      - run: pnpm verify:production
+      - run: pnpm verify:production --stage
       - run: pnpm verify:docs
       - run: pnpm verify:sdk --stage
       - run: pnpm verify:recovery

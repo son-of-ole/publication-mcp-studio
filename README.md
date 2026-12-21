@@ -66,13 +66,17 @@ Run `pnpm engine:connect` in another terminal for a seven-day, scoped agent conn
 
 For a trusted local harness use `.publication-local-dev/mcp-harness.json`. Its stdio bridge can renew the local credential through the owner's private configuration. `pnpm engine:connect:codex` configures the local project only. Remote clients require a separate reachable HTTPS engine and their own credential rotation.
 
+## Package the services
+
+Run `pnpm stage:services` to build, test and save the two standalone services in `output/releases/v1.0.0/services/`. The private engine and public website each include a runtime lockfile and README. The services are separate from the SDK ZIP. The [deployment guide](docs/publication-integration-guide.md#deploy-the-reference-processes-independently) covers scoped configuration and checks for each host.
+
 ## Verify the release
 
 ```sh
 pnpm build
 pnpm test
 pnpm verify:docs
-pnpm verify:production
+pnpm verify:production --stage
 pnpm verify:recovery
 pnpm verify:sdk --stage
 pnpm exec playwright install chromium

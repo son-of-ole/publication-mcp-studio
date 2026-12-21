@@ -16,6 +16,7 @@ This release coordinates the private authoring engine, read-only website, four S
 
 - Read, search, filter and paginate server-rendered pages without JavaScript. Configure branding, navigation, layout, redirects and discovery feeds. Date-only bylines retain their calendar day.
 - Use the public client and React hooks for the web or native apps. Install the reader on a Fetch or Node host. Expo, Next.js, Astro, Express and React/Vite examples consume packed SDKs in automated tests.
+- Install the compiled engine and reference website separately from their own runtime archives and lockfiles. The website uses the same rendering build as Expo.
 - Scaffold an isolated project, rotate scoped MCP connections, check setup, and use the same document checks and version tools on both engines.
 
 ### Compatibility

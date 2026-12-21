@@ -46,7 +46,7 @@ pnpm build
 pnpm test
 node packages/publication-platform/scripts/verify-tarball.mjs
 pnpm verify:docs
-pnpm verify:production
+pnpm verify:production --stage
 pnpm verify:recovery
 pnpm verify:database
 pnpm exec playwright install chromium
@@ -57,6 +57,8 @@ pnpm verify:hosts --archives=output/releases/v1.0.0
 pnpm verify:expo --archives=output/releases/v1.0.0
 pnpm bundle:release
 ```
+
+The production check builds archives of the compiled engine and website, installs each with `npm ci --omit=dev` away from the checkout and verifies them together. The `--stage` option retains the tested service archives in `output/releases/v1.0.0/services/` with their own checksums and source manifest. See [deployment instructions](publication-integration-guide.md#deploy-the-reference-processes-independently).
 
 The docs check validates the [OpenAPI 3.1 file](openapi.yaml), compares route coverage, checks real response examples and verifies local guide links. Staging writes four npm tarballs, two self-contained example projects, `manifest.json` and `SHA256SUMS` under `output/releases/v1.0.0/`. Check the manifest's source revision and working tree flag. Verify hashes with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux from that directory.
 
