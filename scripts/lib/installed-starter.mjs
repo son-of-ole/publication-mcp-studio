@@ -20,7 +20,7 @@ async function ports() {
   return available
 }
 
-export async function verifyStarter(root, tarballs, { useBootstrap = false } = {}) {
+export async function verifyStarter(root, tarballs, { useBootstrap = false, checkSites } = {}) {
   const [engine, feed, web] = await ports()
   const cli = join(root, 'node_modules/@publication-mcp-studio/platform/dist/cli.js')
   const dir = join(root, 'test project')
@@ -132,6 +132,7 @@ export async function verifyStarter(root, tarballs, { useBootstrap = false } = {
     const publisher = await author('publisher')
     const demo = run('npm', ['run', 'demo'])
     assert.match(demo, /first-observation/)
+    assert.match(run('npm', ['run', 'demo']), /left unchanged/)
     const page = await fetch(site + '/publications/first-observation')
     assert.equal(page.status, 200)
     const html = await page.text()
@@ -173,7 +174,9 @@ export async function verifyStarter(root, tarballs, { useBootstrap = false } = {
     const dryRun = run('npm', ['run', '--silent', 'reindex'])
     assert.match(dryRun, /"changed":0/)
     assert.match(dryRun, /"mode":"dry-run"/)
+    await checkSites?.({ feed: url(feed), site, writer, publisher, createPublicationReader })
     await publisher.unpublishArticle('first-observation')
+    assert.match(run('npm', ['run', 'demo']), /left unchanged/)
     assert.equal((await fetch(site + '/publications/first-observation')).status, 404)
     await assert.rejects(reader.getArticle('first-observation'), { status: 404 })
     assert.equal((await reader.listArticles()).total, 0)

@@ -145,11 +145,11 @@ export async function stageExamples(directory, version) {
   return output
 }
 
-export async function prepareExample(project, kind, env) {
+export async function prepareExample(project, kind, env, releaseDir) {
   const run = (cmd, args, cwd = project) => runCommand(cmd, args, cwd, env)
   const arg = process.argv.find((value) => value.startsWith('--archives='))
-  if (arg) {
-    const archiveDir = resolve(arg.slice('--archives='.length))
+  if (releaseDir || arg) {
+    const archiveDir = releaseDir || resolve(arg.slice('--archives='.length))
     const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
     const file = 'publication-' + kind + '-' + version + '.tar.gz'
     const sums = await readFile(join(archiveDir, 'SHA256SUMS'), 'utf8')

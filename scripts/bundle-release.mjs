@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { exampleEnv, root, runCommand } from './lib/packed-example.mjs'
+import { verifyStarterExpo } from './lib/starter-expo.mjs'
 import { verifyStarter } from './lib/installed-starter.mjs'
 
 // Assemble from a fixed list. Never package a checkout, user environment or engine data.
@@ -176,7 +177,7 @@ Commands that use pnpm and reference workspace files require a source checkout. 
   await verifyStarter(
     test,
     files.map((file) => join(test, file)),
-    { useBootstrap: true },
+    { useBootstrap: true, checkSites: (connections) => verifyStarterExpo(test, connections) },
   )
   const bytes = await readFile(join(scratch, zip))
   await writeFile(join(out, zip), bytes)

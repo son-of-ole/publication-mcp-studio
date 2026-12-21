@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { startExpoServer } from './lib/expo-server.mjs'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exampleEnv, port, prepareExample } from './lib/packed-example.mjs'
-import { setTimeout as delay } from 'node:timers/promises'
 import { readerFixture, story } from './lib/reader-fixture.mjs'
 import { exerciseExpoWorker } from './lib/expo-worker.mjs'
 import { exerciseReader, openBrowser } from './verify-reader-browser.mjs'
@@ -42,17 +40,11 @@ try {
   const records = Array.from({ length: 15 }, (_, i) => story(i))
   fixture = await readerFixture({ records })
   await exerciseExpoWorker(project, fixture)
-  server = spawn(process.execPath, ['node_modules/expo/bin/cli', 'serve', '--port', String(webPort)], {
-    cwd: project,
-    env: { ...env, PUBLICATION_SITE_URL: origin, PUBLICATION_PUBLISHED_ORIGIN: fixture.publishedOrigin },
-    stdio: ['ignore', 'inherit', 'inherit'],
+  server = await startExpoServer(project, webPort, {
+    ...env,
+    PUBLICATION_SITE_URL: origin,
+    PUBLICATION_PUBLISHED_ORIGIN: fixture.publishedOrigin,
   })
-  for (let count = 0; count < 80; count++) {
-    const ready = await fetch(origin + '/healthz').catch(() => null)
-    if (ready?.ok) break
-    if (server.exitCode !== null || count === 79) throw new Error('Expo server did not become ready.')
-    await delay(250)
-  }
   const get = (path, method = 'GET') => fetch(origin + path, { method, redirect: 'manual' })
   assert.equal((await get('/?tag=Lakes')).headers.get('location'), '/publications?tag=Lakes')
   assert.equal((await get('/publications', 'POST')).status, 405)
@@ -105,11 +97,7 @@ try {
   console.log('Passed Expo server delivery, assets, withdrawal, browser and native exports')
 } finally {
   await browser?.close()
-  if (server && server.exitCode === null) {
-    const exited = once(server, 'exit')
-    server.kill('SIGTERM')
-    await exited
-  }
+  await server?.close()
   await fixture?.close()
   await rm(project, { recursive: true, force: true })
 }

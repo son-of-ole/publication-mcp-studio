@@ -67,4 +67,4 @@ The native reader supports search, topic filters, paging, refresh, deep links, p
 
 ## Verify from the repository
 
-Run `pnpm build`, `pnpm exec playwright install chromium` and `pnpm verify:expo` at the workspace root. The test installs packed SDKs into a disposable project, exports all platforms, runs the API bundle in a local Workers runtime, starts the exported Expo server, and verifies navigation, source, files and withdrawal in Chromium. The test uses synthetic articles and requires no Expo account.
+Run `pnpm build`, `pnpm exec playwright install chromium` and `pnpm verify:expo` at the workspace root. The test installs packed SDKs into a disposable project, exports all platforms, runs the API bundle in a local Workers runtime, starts the exported Expo server, and verifies navigation, source, files and withdrawal in Chromium. The test uses synthetic articles and requires no Expo account. The release ZIP check also connects a web-only Expo export to a real CLI starter. It verifies that publishing, revising and withdrawing an article with a CSV updates the starter and Expo sites together.

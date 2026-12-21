@@ -60,7 +60,7 @@ pnpm bundle:release
 
 The docs check validates the [OpenAPI 3.1 file](openapi.yaml), compares route coverage, checks real response examples and verifies local guide links. Staging writes four npm tarballs, two self-contained example projects, `manifest.json` and `SHA256SUMS` under `output/releases/v1.0.0/`. Check the manifest's source revision and working tree flag. Verify hashes with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux from that directory.
 
-Run `pnpm bundle:release` on the same clean Git revision as staging. It verifies the six archive checksums, packages them with a locked npm installer and integration guides, then extracts the ZIP and exercises the starter from it. The ZIP and its SHA-256 sidecar appear alongside the six archives. Extract it in a new directory and follow its README.
+Run `pnpm bundle:release` on the same clean Git revision as staging. It verifies the six archive checksums, packages them with a locked npm installer and integration guides, then extracts the ZIP and exercises the starter from it. A web-only Expo export and the starter website share that generated feed. The test publishes a story with a CSV, updates it through an approved revision and withdraws it from both websites without rebuilding. The ZIP and its SHA-256 sidecar appear alongside the six archives. Extract it in a new directory and follow its README.
 
 ## Before a public launch
 
