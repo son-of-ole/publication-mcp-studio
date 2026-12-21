@@ -130,7 +130,7 @@ export async function exerciseReader(browser, origin, output = 'output/playwrigh
   await page.locator('details summary').filter({ hasText: 'Chart data' }).click()
   await page.locator('[data-chart]').scrollIntoViewIfNeeded()
   await shot('chart')
-  for (const width of [320, 390, 768, 1024]) {
+  for (const width of [320, 365, 366, 390, 700, 701, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(origin + '/publications')
     await noOverflow()

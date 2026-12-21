@@ -179,7 +179,7 @@ export function PublicationsView({
               defaultValue={query.search}
               maxLength={150}
               aria-label="Search titles, authors or topics"
-              placeholder="Titles, authors or topics"
+              placeholder="Title, author, topic"
             />
             <button aria-label="Search" type="submit">
               <Search size={18} />
