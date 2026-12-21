@@ -35,7 +35,7 @@ try {
     for (const name of entries) {
       assert.match(
         name,
-        /^package\/(?:dist\/|migrations\/|starter\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE(?:\.md)?$)/,
+        /^package\/(?:bin\/publication-mcp\.mjs$|dist\/|migrations\/|starter\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE(?:\.md)?$)/,
       )
     }
     for (const name of ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE']) {
@@ -194,6 +194,8 @@ void usePublicationMarkdown(null).data?.trim()
     ],
     temporary,
   )
+  const help = run('pnpm', ['exec', 'publication-mcp', '--help'], temporary)
+  assert.match(help, /publication-mcp init/)
   const checksums = archives.map(({ sha256, file }) => sha256 + '  ' + file + '\n').join('')
   await writeFile(join(temporary, 'SHA256SUMS'), checksums)
   await verifyStarter(temporary, tarballs)

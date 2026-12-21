@@ -20,6 +20,7 @@
     "supabase"
   ],
   "files": [
+    "bin/publication-mcp.mjs",
     "dist",
     "migrations",
     "starter",
@@ -122,7 +123,7 @@
     "access": "public"
   },
   "bin": {
-    "publication-mcp": "dist/cli.js"
+    "publication-mcp": "bin/publication-mcp.mjs"
   },
   "scripts": {
     "build": "tsup src/index.ts src/presentation.ts src/catalog.ts src/local.ts src/neon.ts src/supabase.ts src/template.ts src/types.ts src/errors.ts src/auth.ts src/frontmatter.ts src/http.ts src/public.ts src/stdio.ts src/assets.ts src/attachments.ts src/media-storage.ts src/token-scopes.ts src/cli.ts src/publication-document-ir.ts src/publication-skills.ts src/publication-verifiers.ts --format esm --dts --clean --sourcemap",
