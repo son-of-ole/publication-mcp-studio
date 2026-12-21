@@ -12,19 +12,18 @@ Write and review Markdown in a private publishing engine. Serve the approved edi
 
 ## Create an isolated starter
 
-Use Node.js 24+ and pnpm 10.13.1. Run these commands from a checkout. The generated project uses the locally verified package archives, so it works before registry publication. npm still downloads third-party dependencies.
+With Node.js 24 or later, run the following in the parent directory of your new publication.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm stage:sdk
-node packages/publication-platform/dist/cli.js init ../field-notes \
-  --name "Field Notes" --archives output/releases/v1.0.0
-cd ../field-notes
+npx --package=@publication-mcp-studio/platform@1.0.0 publication-mcp init field-notes --name "Field Notes"
+cd field-notes
 npm install
 npm run connect
 npm run doctor
 npm run dev
 ```
+
+To use the release ZIP or build from a checkout with pnpm 10.13.1, follow the [archive instructions](docs/publication-integration-guide.md#install-the-verified-artifacts).
 
 From another terminal in `field-notes`, run `npm run demo`. The local example creates a story, requests review, approves the saved edition with the publisher role and publishes it. Open [the sample story](http://127.0.0.1:8082/publications/first-observation) or [the archive](http://127.0.0.1:8082/publications). The starter uses ports 8080, 8081 and 8082. Stop it before running the reference workspace with its default ports.
 
@@ -49,7 +48,7 @@ The engine serves two listeners. Only the private listener accepts authoring req
 
 ## SDKs
 
-All four packages use version 1.0.0. The [installation guide](docs/publication-integration-guide.md) covers verified archives and separate host configuration.
+All four packages use version 1.0.0. The [installation guide](docs/publication-integration-guide.md) covers npm, verified archives and separate host configuration.
 
 | Package | Use |
 | --- | --- |
@@ -60,7 +59,7 @@ All four packages use version 1.0.0. The [installation guide](docs/publication-i
 
 ## Run the reference workspace
 
-From the repository root after installing dependencies, run `pnpm dev`. This starts the engine and published feed plus [the reference website](http://127.0.0.1:5180/publications). The local runner generates an ignored `.env.local` on first use, isolates records in `.publication-local-dev/`, and limits the website environment. Change `PUBLICATION_WEB_PORT`, `PUBLICATION_API_PORT` or `PUBLICATION_FEED_PORT` in that file to adjust ports. Restart the runner after SDK changes.
+Use Node.js 24 or later and pnpm 10.13.1. From the repository root run `pnpm install --frozen-lockfile`, then `pnpm dev`. This starts the engine and published feed plus [the reference website](http://127.0.0.1:5180/publications). The local runner generates an ignored `.env.local` on first use, isolates records in `.publication-local-dev/`, and limits the website environment. Change `PUBLICATION_WEB_PORT`, `PUBLICATION_API_PORT` or `PUBLICATION_FEED_PORT` in that file to adjust ports. Restart the runner after SDK changes.
 
 Run `pnpm engine:connect` in another terminal for a seven-day, scoped agent connection at `http://127.0.0.1:8080/api/publications/mcp`. The default role can draft, upload and publish. Use `pnpm engine:connect --role writer` and `pnpm engine:connect --role publisher` for separate credentials. Reissuing a role rotates its token. Protect the generated private files.
 

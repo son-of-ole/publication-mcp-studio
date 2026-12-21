@@ -1,9 +1,9 @@
 # @publication-mcp-studio/react
 
-React 18+ and React Native hooks. Install the client and React SDKs together in a project with React, using both 1.0.0 archives or matching registry versions once available.
+React 18+ and React Native hooks. Install the client and React SDKs together in a project with React. Use matching versions.
 
 ```sh
-npm install ./publication-mcp-studio-client-1.0.0.tgz ./publication-mcp-studio-react-1.0.0.tgz
+npm install --save-exact @publication-mcp-studio/client@1.0.0 @publication-mcp-studio/react@1.0.0
 ```
 
 ## Published content

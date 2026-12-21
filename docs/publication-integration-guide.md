@@ -15,13 +15,38 @@ Use the engine on a trusted host, a read-only feed between services, and a publi
 
 The default workspace uses ports 8080, 8081 and 5180 for engine, feed and website. The generated starter uses 8082 for the website. The Expo and web examples are independent hosts. Use an unused port when running two websites together.
 
+## Install from npm
+
+Use Node.js 24 or later. To create a local publication, start in a directory where you can create a new `journal` folder.
+
+```sh
+npx --package=@publication-mcp-studio/platform@1.0.0 publication-mcp init journal --name "North Woods Journal"
+cd journal
+npm install
+npm run connect
+npm run doctor
+npm run dev
+```
+
+In a second terminal, run `npm run demo` inside `journal` to publish a sample. The generated project pins its Publication dependencies to the CLI version.
+
+For an existing React or Expo app, install the reader hooks and client together. Add the server renderer when the project also hosts the website.
+
+```sh
+npm install --save-exact @publication-mcp-studio/client@1.0.0 @publication-mcp-studio/react@1.0.0
+# For the server routes
+npm install --save-exact @publication-mcp-studio/reader@1.0.0
+```
+
+Use the client and React `/reader` entry points in native and browser code. The [Expo project](../examples/expo/README.md) includes the server routes, asset installer and native screens.
+
 ## Install the verified artifacts
 
 If you have the release ZIP, extract it in a new folder and open the directory containing `SHA256SUMS`. Run `npm ci` and `npm run create -- ../journal --name "North Woods Journal"`. In the new `journal` folder, run `npm install`, `npm run connect`, `npm run doctor` and `npm run dev`. This setup uses the SDK archives included in the ZIP.
 
 From a checkout use `pnpm install --frozen-lockfile` and `pnpm stage:sdk`. The release directory `output/releases/v1.0.0` contains the SDK tarballs, two self-contained projects, `manifest.json` and `SHA256SUMS`. Read the manifest for the source revision. On macOS run `shasum -a 256 -c SHA256SUMS` from that directory. On Linux use `sha256sum -c SHA256SUMS`.
 
-For a new publication from the release directory, use a dedicated tools folder. npm needs registry access for third-party dependencies. The four Publication packages can be installed without waiting for a registry release.
+For a new publication from the release directory, use a dedicated tools folder. npm needs registry access for third-party dependencies. The Publication SDKs come from the verified tarballs.
 
 ```sh
 release="$PWD"
@@ -46,7 +71,7 @@ npm install "$release/publication-mcp-studio-client-1.0.0.tgz" \
             "$release/publication-mcp-studio-react-1.0.0.tgz"
 ```
 
-For a separate website server install `publication-mcp-studio-reader-1.0.0.tgz`. Keep local archives at a stable path in the consuming project if CI relies on `file:` dependencies. Once the packages are available in your registry, replace those dependencies with the matching 1.0.0 versions and regenerate the consumer lockfile.
+For a separate website server install `publication-mcp-studio-reader-1.0.0.tgz`. Keep local archives at a stable path in the consuming project if CI relies on `file:` dependencies. To switch to npm, install the matching versions above and commit the updated lockfile.
 
 ## Customize the website
 

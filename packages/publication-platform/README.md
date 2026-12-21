@@ -4,11 +4,10 @@ The Node.js 24+ engine SDK for Publication MCP Studio. It supplies the article, 
 
 ## Start an isolated publication
 
-Install the 1.0.0 platform archive in a tools directory. Once the coordinated versions are available in your registry, the generated project can install its dependencies by version. To use local release archives for all packages, follow the [local installation guide](https://github.com/son-of-ole/publication-mcp-studio/blob/main/docs/publication-integration-guide.md).
+Run the CLI from the parent folder of the new project. It pins the SDKs to its own version. To use local release archives, follow the [installation guide](https://github.com/son-of-ole/publication-mcp-studio/blob/main/docs/publication-integration-guide.md).
 
 ```sh
-npm install ./publication-mcp-studio-platform-1.0.0.tgz
-npx publication-mcp init journal --name "Field Notes" --adapter local
+npx --package=@publication-mcp-studio/platform@1.0.0 publication-mcp init journal --name "Field Notes" --adapter local
 cd journal
 npm install
 npm run connect

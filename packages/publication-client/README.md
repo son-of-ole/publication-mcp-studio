@@ -2,7 +2,7 @@
 
 Use `/reader` for published content in browsers, Expo and server rendering. Use the root entry for private REST and MCP workflows. Both are typed ESM exports.
 
-Install a staged archive with `npm install ./publication-mcp-studio-client-1.0.0.tgz` or select `@publication-mcp-studio/client@1.0.0` from the registry once available.
+Install with `npm install --save-exact @publication-mcp-studio/client@1.0.0` or use the release archive with `npm install ./publication-mcp-studio-client-1.0.0.tgz`.
 
 ## Read published work
 

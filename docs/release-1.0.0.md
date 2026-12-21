@@ -1,6 +1,6 @@
 # Publication MCP Studio 1.0.0
 
-This release includes a private publishing engine, a separate reader website, four TypeScript SDKs, a CLI starter and projects for Expo, Next.js, Astro, Express and React. The [changelog](../CHANGELOG.md) lists the behavior changes. The [integration guide](publication-integration-guide.md) shows installation from local archives before a registry release.
+This release includes a private publishing engine, a separate reader website, four TypeScript SDKs, a CLI starter and projects for Expo, Next.js, Astro, Express and React. The [changelog](../CHANGELOG.md) lists the behavior changes. The [integration guide](publication-integration-guide.md) covers npm and archive installation.
 
 ## Before upgrading
 
@@ -21,7 +21,7 @@ The 1.0.0 workspace was exercised on macOS with Node.js 24.24.0 and pnpm 10.13.1
 | Private workflow | Browser previews, source comparison, feedback and invalidation. Compiled services recovered an approved schedule after a restart, published the exact reviewed edition once and withdrew it. A loopback SMTP receiver captured four notifications |
 | Data | PostgreSQL 17.12, Neon adapter with local media, Supabase SDK through PostgREST 16.8 with local storage fixtures. Both adapters delivered 50 records sharing a timestamp across five pages, rolled back a failed history insert and passed concurrent scheduling, revision and withdrawal checks |
 | Recovery | An encrypted local restore retained published and draft content, three versions and file bytes. Previous tokens, review links and schedules stayed inactive. Four writers retained all 40 records |
-| Website | Chromium at five viewport widths from 320 to 1350 pixels, keyboard navigation, Pacific time, search, paging, no-JavaScript delivery, charts, clipboard fallback, canonical URLs, Markdown, feeds, sitemap and media withdrawal |
+| Website | Chromium at nine viewport widths from 320 to 1350 pixels, keyboard navigation, Pacific time, search, paging, no-JavaScript delivery, charts, clipboard fallback, canonical URLs, Markdown, feeds, sitemap and media withdrawal |
 | Host examples | Production Next.js and Astro routes, Express and a React catalog built with Vite. Expo Router server export under `expo serve` and local `workerd`, with HTML, discovery feeds, managed files and withdrawal |
 | Native | Android and iOS Hermes exports. Expo Go on an Android API 35 emulator exercised search, topic filters, article navigation, scrolling, tables and following a story link. Use the web edition for typeset math and interactive charts |
 
@@ -31,8 +31,8 @@ A repeatable fixture uses 20,000 characters per article and a first page of 12 c
 
 | Articles | Initial HTML | First feed response | First-page feed requests |
 | ---: | ---: | ---: | ---: |
-| 500 | 11,252 | 6,503 | 1 |
-| 5,000 | 11,277 | 6,526 | 1 |
+| 500 | 11,247 | 6,503 | 1 |
+| 5,000 | 11,272 | 6,526 | 1 |
 
 The original 0.4 review measured roughly 10.56 MB of directory HTML for 500 sample articles. The new directory renders cards and fetches the article body when a reader opens it. These are synthetic response sizes. Local filesystem startup time and deployed network latency will vary.
 

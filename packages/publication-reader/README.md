@@ -2,7 +2,7 @@
 
 Serve a read-only publication website from a published feed. The reader renders HTML on the server, including headings, links, tables and math. Search, topics, pagination and Markdown work without browser JavaScript. Readers can also subscribe through RSS or JSON Feed.
 
-Install the 1.0.0 reader archive locally with `npm install ./publication-mcp-studio-reader-1.0.0.tgz`. For a registry installation, use `@publication-mcp-studio/reader@1.0.0` once available.
+Install with `npm install --save-exact @publication-mcp-studio/reader@1.0.0` or use the release archive with `npm install ./publication-mcp-studio-reader-1.0.0.tgz`.
 
 ## Express or Node
 

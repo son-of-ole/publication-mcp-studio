@@ -13,6 +13,14 @@ npm run typecheck
 
 `npm ci` installs the SDK copies pinned in the lockfile. Repeat it after rebuilding workspace packages. The asset installer runs before `start`, `web` and `export`. Keep the generated `public/publication-assets` directory in the web build.
 
+To maintain a standalone copy using npm packages, run the following from the extracted project. This replaces the three local SDK references and updates the lockfile. Keep the generated assets step in the project scripts.
+
+```sh
+npm install --save-exact @publication-mcp-studio/client@1.0.0 @publication-mcp-studio/react@1.0.0 @publication-mcp-studio/reader@1.0.0
+npm ci
+npm run typecheck
+```
+
 ## Try the website
 
 Run the Publication MCP Studio engine with its read-only feed on `http://127.0.0.1:8081`. The workspace command is `pnpm dev`. The standalone starter also uses 8081 and already occupies 8082, so choose another website port if running that starter.
