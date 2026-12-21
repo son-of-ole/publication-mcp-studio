@@ -1,42 +1,16 @@
-# Workspace
+# Publication MCP Studio workspace
 
-## Overview
+This is a pnpm 10.13.1 workspace on Node.js 24. The four TypeScript SDKs under `packages/` ship with the same version. The Express engine in `artifacts/api-server` and server-rendered reader in `artifacts/publication-studio` demonstrate the two sides of the platform. Implement portable behavior in the SDKs and keep the reference hosts aligned.
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+## Local development
 
-## Project Purpose
+- Run `pnpm install --frozen-lockfile`, then `pnpm dev` for the isolated filesystem engine, published feed and reader. SDK exports point at `dist/`. Rebuild with `pnpm build:sdk` after changing SDK source.
+- Run `pnpm build` for the SDKs, type checks and production artifacts. Run `pnpm test` for the unit and integration suites. See the [release checklist](docs/release-1.0.0.md) for the browser, database, recovery, production, Expo and package tests.
+- Use [the OpenAPI contract](docs/openapi.yaml) for publication clients. The `lib/api-spec` code generation project describes the workspace health endpoint only.
+- Start with the [README](README.md), [integration guide](docs/publication-integration-guide.md), [Expo example](examples/expo/README.md) or [package release instructions](packages/publication-platform/PUBLISHING.md).
 
-This project is primarily an **SDK distributed via npm** — the `@publication-mcp-studio/platform` package — that other applications embed to add a generic publication system (blogs, stories, tutorials, scientific articles, etc.) plus MCP-endpoint capabilities. The Vite+React frontend (`artifacts/publication-studio`) and Express API (`artifacts/api-server`) here are **separate reference hosts** for the SDK — they exist to exercise and showcase the library, not to be the end product. Keep changes scoped accordingly: prefer adding capability to the SDK package, and treat the frontend/API as thin consumers.
+## Website deployment
 
-### SDK location and publish workflow
+The public Replit port is 19344. Serve the reference reader with the built server and browser assets. Configure `PUBLICATION_SITE_URL` and `PUBLICATION_PUBLISHED_ORIGIN` for the public website and direct read-only feed. Optional branding uses `PUBLICATION_BRAND`. A static wildcard rewrite would break server-rendered and withdrawn articles.
 
-- **Source of truth**: `packages/publication-platform/` and `packages/publication-client/` (currently v0.3.2).
-- The api-server consumes the platform via `workspace:*` and the package's compiled `dist/` exports. Run `pnpm build:sdk` after SDK changes; restart the API if needed. `pnpm dev` builds SDKs before starting the local host.
-- Build / test: `pnpm build` and `pnpm test` cover the workspace and isolated host flow. Host session/HTTP tests live under `artifacts/api-server/test/`; reader isolation and MCP-to-website tests live under `artifacts/publication-studio/test/`.
-- Publish to npm: bump `package.json#version` + `CHANGELOG.md`, then use `packages/publication-platform/PUBLISHING.md`. Public exports permanently target `dist/*.js`; `prepublishOnly` runs build, tests and the export verification script. Publishing is a separate action from local stabilization.
-- See `packages/publication-platform/PUBLISHING.md` for the full step-by-step.
-
-## Stack
-
-- **Monorepo tool**: pnpm workspaces
-- **Node.js version**: 24
-- **Package manager**: pnpm
-- **TypeScript version**: 5.9
-- **API framework**: Express 5
-- **Public website**: Vite development SSR and a Node/Express production website server. Public articles and Markdown are status-gated on every request; set `PUBLICATION_SITE_URL` to the canonical public origin. Do not restore the old static wildcard rewrite.
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild engine ESM bundle, Vite browser and SSR bundles
-
-## Key Commands
-
-See the root `README.md` for the separate MCP engine, published-only feed and read-only website. The website must never receive engine credentials or proxy `/api`. Only the reader website is registered on the shared public Replit host; deploy the engine on its own secured origin. `pnpm dev` runs all services locally with isolated filesystem data.
-
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- `pnpm --filter @workspace/api-server run dev` — run API server locally
-
-See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+Keep the engine on a separate secured origin. Only the engine needs authoring credentials, persistent state and provider access. Never proxy the engine's `/api` through the website. Use the platform migration for the article store and follow [the operations guide](docs/secure-operations.md) before changing a shared database.

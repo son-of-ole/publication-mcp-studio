@@ -2,7 +2,9 @@
 
 Three small server examples consume the same read-only published feed. Express also serves a custom React catalog built with Vite. Each server runs independently. Choose one per port.
 
-With Node.js 24 and pnpm 10.13.1, start the local engine and feed from the repository root with `pnpm dev`. In another terminal at the root, run the following commands.
+For the standalone `publication-web-1.0.0.tar.gz` release, extract the archive and open its directory. It includes the three SDKs in `sdk/`. Start the published feed independently and skip the `cd` below.
+
+For the workspace, with Node.js 24 and pnpm 10.13.1, start the local engine and feed from the repository root with `pnpm dev`. In another terminal at the root, run the following commands.
 
 ```sh
 cd examples/web

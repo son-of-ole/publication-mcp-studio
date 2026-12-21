@@ -16,8 +16,8 @@ independently hosted read-only service to enforce that rule. Never proxy `/api`
 through the website. Remote MCP clients need a separately secured HTTPS engine
 origin and scoped registered bearer tokens.
 
-A production engine requires a bare HTTPS `PUBLICATION_ENGINE_ORIGIN`, a signing
-secret of at least 32 characters, scoped tokens, and a long owner password when
+The reference production engine requires a bare HTTPS `PUBLICATION_ENGINE_ORIGIN`, a signing
+secret of at least 32 characters, scoped tokens, and an owner password of at least 16 characters when
 password login is enabled. Static wildcard tokens are rejected at startup.
 Supabase deployments additionally require `PUBLICATION_ADMIN_USER_IDS`, containing
 verified immutable provider user IDs. Empty or unlisted IDs fail closed; ordinary
@@ -30,16 +30,90 @@ Conditional publication uses a single content-matching storage update in the
 local, Neon and Supabase adapters, without rounded database timestamps. Custom
 adapters must implement `updateArticleIfMatches`; mutation fails closed otherwise.
 Cloud database transactions and storage policies still require live qualification.
-Article updates and history/audit persistence are separate operations; the
-adapter alone does not provide a cross-store transaction guarantee.
+The bundled adapters commit an article mutation and its requested version snapshot
+together. Local storage does this under a write lock with atomic state replacement.
+PostgreSQL uses the article row lock and a version trigger. Publishing a revision
+also checks both saved editions. Audit events, SMTP delivery and object storage
+are separate operations. If a client loses a response, read the current edition
+and version history before retrying.
+
+## Upgrade from 0.4
+
+1. Inventory the engine, the published feed, readers and every client. Save a matched
+   database or filesystem snapshot, private media and configuration. Rehearse on a copy.
+   Pause writers and the scheduling worker during the cutover.
+2. For Neon and Supabase, apply the [complete SQL schema](../packages/publication-platform/migrations/neon_schema.sql)
+   on a dedicated database using a migration role. It includes catalog columns, the
+   version trigger and the conditional write, revision and catalog functions. For
+   Supabase, follow with `SUPABASE_PRIVATE_ENGINE_SQL` as described below. Ensure
+   PostgREST sees the refreshed schema before starting the engine. The SQL revokes
+   general function execution. Grant the intended engine role the necessary table
+   and function privileges if it differs from the owner. A local store needs no SQL.
+3. From the 1.0.0 checkout run the checks below with an isolated engine environment.
+   Use absolute locations for stored data. Existing shell variables take precedence
+   over `--env-file`, so verify the target before applying anything.
+
+```sh
+pnpm build:sdk
+node packages/publication-platform/dist/cli.js doctor --env-file .env.production
+node packages/publication-platform/dist/cli.js reindex --env-file .env.production
+# After inspecting the private report
+node packages/publication-platform/dist/cli.js reindex --env-file .env.production --apply
+node packages/publication-platform/dist/cli.js reindex --env-file .env.production
+```
+
+4. The dry run lists category, tag and catalog changes without rewriting the source or
+   slug. Exit code 2 indicates pending reviews or concurrent changes. Inspect those
+   editions privately, finish or revoke affected reviews, and rerun until the dry run
+   reports no changes. Recheck preparations after any document change.
+5. Upgrade the engine, published feed and reader together. The catalog now returns
+   cards. Fetch the individual article to read its body. Start fresh cursor chains
+   and confirm the [API defaults](publication-rest-contract.md) against each client.
+   Use the [editorial workflow](publications-agent-workflows.md) to verify drafting,
+   review, publication, revision and withdrawal on a disposable article.
+6. Enable the desired policy before resuming writers. Keep the previous release
+   and snapshot for rollback. To roll back, stop writers and schedulers, preserve
+   any new work separately, and restore the matched store, media, configuration and
+   binaries into an isolated target. Reconcile newer edits, token revocations and
+   pending jobs before serving traffic. Do not allow an older worker to publish
+   against an unreconciled store.
+
+## Review, scheduling and notifications
+
+`PUBLICATION_REQUIRE_REVIEW=true` on the reference engine requires the prepared
+`expectedDigest` for first publication. `PUBLICATION_REQUIRE_APPROVAL=true`
+also requires a decision for the saved edition and implies the digest check.
+The reference engine leaves both flags off when omitted for compatibility.
+The production example and new local starter enable both. The standalone starter
+always requires the digest. Existing revision publication requires the digest
+even with both flags off. Choose the final slug before the first managed upload.
+
+The reference engine and starter run a private worker immediately on startup and
+every 30 seconds, processing up to ten due editions per pass. A custom engine
+must call `runDuePublications(platform)` on its own schedule. Use a UTC timestamp
+and keep the host clock synchronized. A stopped worker delays jobs until it
+restarts. Conditional writes prevent two workers from publishing the same saved
+edition twice. Check worker logs for failures and verify the public result.
+Transient store failures retry on later passes. A rejected edition can be marked
+outdated with a `schedule_failed` event. Fix the cause, request fresh approval and
+schedule it again. Editing or revoking a review removes its schedule.
+
+The reference engine can notify a fixed inbox. Set `PUBLICATION_SMTP_URL`,
+`PUBLICATION_REVIEW_EMAIL_FROM` and `PUBLICATION_REVIEW_EMAIL_TO` together.
+A review message may grant access to an unpublished draft, including any decision
+permission given to the link. Restrict that inbox, avoid forwarding or logging
+links and revoke unintended shares. Check notification status separately. A mail
+failure does not undo a saved action or create a durable retry queue. Custom hosts
+can supply an `editorial.notify` callback.
 
 ## Local filesystem mode
 
-One engine process may own a local data root. Startup acquires an exclusive lock
+Use one engine process per local data root. The reference server acquires an exclusive lock
 at `<root>/.publication-mcp-studio/engine.lock`; normal shutdown releases it.
 Atomic initial creation prevents concurrent readers from reseeding existing state.
 State files are written as 0600 and state/media directories are restricted.
-New uploaded filenames contain random UUIDs and are immutable.
+New uploaded filenames contain random UUIDs and are immutable. The SDK also
+serializes writes by the CLI and engine with a separate, renewable file lock.
 
 If a process is forcibly killed, a stale lock can remain. Read its PID, verify
 that process is gone and that no process has this store open, then remove only
@@ -85,7 +159,10 @@ unpublishing cannot revoke an already-public external URL or downloaded copies.
 ## Backups and recovery
 
 Set `PUBLICATION_BACKUP_PASSPHRASE` privately to a strong passphrase of at least
-20 characters, using a secret manager rather than shell history. Then:
+20 characters through a secret manager. The following workspace commands read
+the local adapter and root from `.env.local`. They are for the local reference
+engine. Embedded hosts can call `backupLocalPublications` and
+`restoreLocalPublications` directly with their own private paths.
 
 ```sh
 pnpm engine:backup ./recovery.publication-backup
@@ -102,27 +179,28 @@ not a replacement for production database/volume backups.
 
 Restore authenticates the archive before creating the destination, validates media
 paths, and revokes all restored tokens so an old backup cannot resurrect credentials
-revoked later. Existing data cannot be overwritten by restore. Reissue scoped tokens
-for the recovered engine. Cloud adapters need provider-native database backups and
+revoked later. It invalidates restored review links and schedules. Existing data
+cannot be overwritten by restore. Reissue scoped tokens, verify history and
+media, and obtain new approvals before rescheduling. Cloud adapters need provider-native database backups and
 separately coordinated object storage recovery; the local helper does not export them.
 
 ## Health, CI and launch qualification
 
-- Engine `/api/healthz`: process liveness; `/api/readyz`: selected store read check.
-- Feed `/healthz`: published-store read check.
-- Website `/healthz`: end-to-end feed readiness, without disclosing content.
-- `.github/workflows/verify.yml`: frozen dependency installation, build/type checks,
-  tests, SDK tarball/export verification and dependency audit on pushes/PRs.
-  A committed workflow is not evidence that GitHub has run it.
+| Probe | What to expect |
+| --- | --- |
+| Reference engine `/api/healthz` | Process liveness |
+| Reference engine `/api/readyz` | Selected store can be read |
+| Feed `/healthz` | Published store can be read |
+| Website `/healthz` | Website can reach the published feed |
 
-Before public launch, verify the selected cloud adapter and schema, least-privilege
-DB/storage policy, private engine origin, TLS, network and filesystem separation,
-shared limits/session behavior where applicable, restore drill, and live crawler
-HTML/Markdown/sitemap withdrawal. Deployment and provider configuration were not
-performed by the local implementation pass. Maintain current dependency audits;
-zero reported advisories is not proof of absence of vulnerabilities. The bounded
-source review also leaves broader historical/generated code and provider/runtime
-internals outside its completed coverage.
+Before launch verify the chosen provider, least-privilege roles, TLS, private
+engine origin, network and filesystem separation, shared limits and session
+behavior where applicable. Exercise recovery and the complete publication and
+withdrawal path on a test edition, including public Markdown, search, sitemap,
+feeds and media. Monitor overdue schedules, failed email notifications, storage
+errors, backup age and readiness. Check actual hosted CI results for the release
+commit. See the [release checklist](release-1.0.0.md) for local test coverage
+and remaining deployment checks.
 
 ## Private cloud media and upgrading from 0.3
 
@@ -132,7 +210,9 @@ or supply `mediaStore` to `createPublicPublicationFetchHandler`. The reference f
 and website already do this. Never expose a provider bucket URL as a draft URL.
 The adapters use private provider reads after the owning article is checked.
 
-For Neon with AWS S3, use a dedicated private bucket, enable all four Block Public
+For Neon, set `PUBLICATION_MEDIA_DRIVER=s3` for shared object storage. For a single
+engine with local media use a durable private volume. With AWS S3, use a dedicated
+private bucket, enable all four Block Public
 Access flags, and grant the engine only the required object operations and
 `s3:GetBucketPublicAccessBlock`. Uploads verify those flags and fail closed without
 them. Do not add public bucket policies, public access points, or CDN origins that
@@ -151,8 +231,8 @@ permissive policies exist. Apply it after provisioning the tables and review any
 exposed views/functions separately. `SUPABASE_PRIVATE_MEDIA_SQL` is the storage-only
 subset for hosts managing database policy elsewhere.
 The website uses only the engine's published feed, never a Supabase browser key.
-These contracts have provider-mocked tests; live cloud policy qualification has
-not been performed by the local verification.
+The local verification uses PostgreSQL, PostgREST, modeled storage and provider
+test doubles. Qualify the actual configured provider and network before launch.
 
 Old public provider URLs cannot be made private by changing their article status.
 Migrate those objects and references before launch, revoke old public ACL/policies,
@@ -162,6 +242,6 @@ an operator-controlled deployment step and test a draft, published file and
 withdrawal both through the website and directly against the provider.
 
 Attachment revisions preserve structured metadata in reference-engine history.
-History/audit writes remain separate from article mutation. Staged upload receipts
+Staged upload receipts
 are process-local and expire; completed private objects are durable. Interrupted
 or detached uploads may leave unreferenced private objects for operator cleanup.

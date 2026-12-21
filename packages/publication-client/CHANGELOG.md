@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Added the tokenless `/reader` entry for catalogs, full editions, Markdown and canonical links.
+- Added typed preparation, first-publication digests, private reviews, decisions, scheduling, version restore and verifier results.
+- List queries support combined tag filters and opaque cursors. Destructured client methods retain their configuration.
+
 ## 0.4.0
 
 - Headless MCP publication workflow with scoped agent connections and explicit publication.

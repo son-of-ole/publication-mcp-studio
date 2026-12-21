@@ -183,7 +183,7 @@ function printHelp() {
 
 Usage:
   publication-mcp init [directory] [--name "Field Notes"] [--adapter local|neon|supabase] [--interactive]
-    [--site-url https://journal.example] [--engine-port 8080] [--feed-port 8081] [--web-port 8082]
+    [--archives ./v1.0.0] [--site-url https://journal.example] [--engine-port 8080] [--feed-port 8081] [--web-port 8082]
   publication-mcp doctor [--env-file .env.engine] [--json]
   publication-mcp reindex [--env-file .env.engine] [--apply]
   publication-mcp issue-token --env-file .env.engine --connection-file .private/agent.json [--rotate]

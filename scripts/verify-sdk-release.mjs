@@ -1,10 +1,15 @@
-import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, writeFile, rm, readdir, copyFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve, join } from 'node:path'
+import { resolve, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stageExamples } from './lib/packed-example.mjs'
 import { verifyStarter } from './lib/installed-starter.mjs'
 import { spawnSync } from 'node:child_process'
 const root = fileURLToPath(new URL('..', import.meta.url))
+const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+const stage = process.argv.includes('--stage')
 const temporary = await mkdtemp(join(tmpdir(), 'publication-sdk-release-'))
 function run(command, args, cwd = root) {
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
@@ -23,27 +28,53 @@ try {
   const tarballs = (await readdir(temporary))
     .filter((name) => name.endsWith('.tgz'))
     .map((name) => join(temporary, name))
+  assert.equal(tarballs.length, 4, 'Missing SDK archives')
+  const archives = []
   for (const file of tarballs) {
-    const entries = run('tar', ['-tzf', file]).trim().split('\n')
-    if (
-      entries.some(
-        (name) =>
-          !/^package\/(?:dist\/|migrations\/|starter\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE(?:\.md)?$)/.test(
-            name,
-          ),
+    const entries = new Set(run('tar', ['-tzf', file]).trim().split('\n'))
+    for (const name of entries) {
+      assert.match(
+        name,
+        /^package\/(?:dist\/|migrations\/|starter\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE(?:\.md)?$)/,
       )
-    )
-      throw new Error(
-        'Unexpected file in SDK tarball: ' +
-          entries
-            .filter(
-              (name) =>
-                !/^package\/(?:dist\/|migrations\/|starter\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE(?:\.md)?$)/.test(
-                  name,
-                ),
-            )
-            .join(', '),
-      )
+    }
+    for (const name of ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE']) {
+      assert.ok(entries.has('package/' + name), basename(file) + ' is missing ' + name)
+    }
+    const extract = (path) => run('tar', ['-xOzf', file, 'package/' + path])
+    const pkg = JSON.parse(extract('package.json'))
+    assert.equal(pkg.version, version)
+    assert.equal(basename(file), pkg.name.slice(1).replace('/', '-') + '-' + version + '.tgz')
+    assert.equal(pkg.license, 'MIT')
+    const targets = [
+      pkg.main,
+      pkg.types,
+      ...Object.values(pkg.bin || {}),
+      ...Object.values(pkg.exports).flatMap((target) =>
+        typeof target === 'string' ? [target] : Object.values(target),
+      ),
+    ]
+    for (const target of targets) {
+      assert.ok(entries.has('package/' + target.replace(/^\.\//, '')), pkg.name + ' misses ' + target)
+    }
+    if (pkg.name.endsWith('/react')) {
+      for (const entry of ['index', 'reader'])
+        assert.match(extract('dist/' + entry + '.js'), /^["']use client["']/)
+    }
+    if (pkg.name.endsWith('/reader')) {
+      for (const name of ['BROWSER-NOTICES.md', 'SERVER-NOTICES.md'])
+        assert.ok(entries.has('package/dist/' + name))
+    }
+    if (pkg.name.endsWith('/platform')) assert.ok(entries.has('package/migrations/neon_schema.sql'))
+    const bytes = await readFile(file)
+    archives.push({
+      name: pkg.name,
+      version,
+      file: basename(file),
+      bytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      exports: Object.keys(pkg.exports),
+    })
   }
   await writeFile(
     join(temporary, 'package.json'),
@@ -163,7 +194,30 @@ void usePublicationMarkdown(null).data?.trim()
     ],
     temporary,
   )
+  const checksums = archives.map(({ sha256, file }) => sha256 + '  ' + file + '\n').join('')
+  await writeFile(join(temporary, 'SHA256SUMS'), checksums)
   await verifyStarter(temporary, tarballs)
+  if (stage) {
+    const examples = await stageExamples(temporary, version)
+    const out = join(root, 'output', 'releases', 'v' + version)
+    await mkdir(out, { recursive: true })
+    for (const archive of [...archives, ...examples])
+      await copyFile(join(temporary, archive.file), join(out, archive.file))
+    const manifest = {
+      version,
+      source: run('git', ['rev-parse', 'HEAD']).trim(),
+      modified: !!run('git', ['status', '--porcelain']).trim(),
+      node: process.version,
+      archives,
+      examples,
+    }
+    await writeFile(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+    await writeFile(
+      join(out, 'SHA256SUMS'),
+      checksums + examples.map(({ sha256, file }) => sha256 + '  ' + file + '\n').join(''),
+    )
+    console.log('Staged verified SDK archives in ' + out)
+  }
   console.log(
     'SDK release verification passed: real tarballs, clean consumer install, runtime publishing/attachments/revisions and TypeScript declarations.',
   )

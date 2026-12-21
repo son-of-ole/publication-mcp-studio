@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { copyFile, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { dirname, resolve, join } from 'node:path'
@@ -41,6 +41,7 @@ export async function initPublications(args: string[]) {
       dir: { type: 'string' },
       name: { type: 'string' },
       adapter: { type: 'string' },
+      archives: { type: 'string' },
       'site-url': { type: 'string' },
       'engine-port': { type: 'string' },
       'feed-port': { type: 'string' },
@@ -88,7 +89,8 @@ export async function initPublications(args: string[]) {
       website: 'node website.mjs',
       connect: 'npm run connect:writer && npm run connect:publisher',
       'connect:writer':
-        issue + 'writer.json --label Writer --scopes mcp:connect,articles:read,articles:write --skills seo,scientific',
+        issue +
+        'writer.json --label Writer --scopes mcp:connect,articles:read,articles:write --skills seo,scientific',
       'connect:publisher':
         issue + 'publisher.json --label Publisher --scopes mcp:connect,articles:read,articles:publish',
       doctor: 'publication-mcp doctor --env-file .env.engine',
@@ -99,9 +101,27 @@ export async function initPublications(args: string[]) {
       ['client', 'platform', 'reader'].map((pkg) => ['@publication-mcp-studio/' + pkg, version]),
     ),
   }
+  // A local release can bootstrap a project before the registry has this version.
+  const archives = new Map<string, Buffer>()
+  if (values.archives !== undefined) {
+    const source = resolve(values.archives)
+    const checksums = (await readFile(join(source, 'SHA256SUMS'), 'utf8')).split(/\r?\n/)
+    for (const name of Object.keys(project.dependencies)) {
+      const file = name.slice(1).replace('/', '-') + '-' + version + '.tgz'
+      const data = await readFile(join(source, file))
+      const digest = createHash('sha256').update(data).digest('hex')
+      if (!checksums.includes(digest + '  ' + file)) throw new Error('Checksum mismatch for ' + file)
+      archives.set(file, data)
+      project.dependencies[name] = 'file:sdk/' + file
+    }
+  }
   await mkdir(directory, { recursive: true, mode: 0o700 })
   if ((await readdir(directory)).some((entry) => entry !== '.git'))
     throw new Error('Use a new or empty directory. Existing files were left untouched.')
+  if (archives.size) {
+    await mkdir(join(directory, 'sdk'))
+    for (const [file, data] of archives) await writeFile(join(directory, 'sdk', file), data, { flag: 'wx' })
+  }
   const write = (file: string, body: string, mode = 0o644) =>
     writeFile(join(directory, file), body, { mode, flag: 'wx' })
   await write(

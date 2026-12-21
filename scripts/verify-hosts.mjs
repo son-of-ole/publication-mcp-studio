@@ -142,21 +142,7 @@ async function checkHost(name, args, browser) {
 
 let browser
 try {
-  const run = await prepareExample(
-    project,
-    'web',
-    [
-      'config.mjs',
-      'express.mjs',
-      'vite/index.html',
-      'vite/main.jsx',
-      'vite/style.css',
-      'next/app',
-      'astro/astro.config.mjs',
-      'astro/src',
-    ],
-    env,
-  )
+  const run = await prepareExample(project, 'web', env)
   await run('npm', ['run', 'build'])
   browser = await openBrowser()
   for (const [name, args] of hosts) await checkHost(name, args, browser)

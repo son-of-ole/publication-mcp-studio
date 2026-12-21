@@ -15,7 +15,7 @@ const env = exampleEnv()
 let fixture, server, browser
 try {
   console.log('Installing Expo in a clean directory with the packed client, React and reader SDKs')
-  const run = await prepareExample(project, 'expo', ['app.json', 'tsconfig.json', 'src'], env)
+  const run = await prepareExample(project, 'expo', env)
   const webPort = await port()
   const origin = 'http://127.0.0.1:' + webPort
   env.EXPO_PUBLIC_PUBLICATION_ORIGIN = origin

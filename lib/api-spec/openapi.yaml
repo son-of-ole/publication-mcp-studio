@@ -3,7 +3,7 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Workspace health client only. See docs/openapi.yaml for the publication SDK, MCP and published website.
 servers:
   - url: /api
     description: Base API path

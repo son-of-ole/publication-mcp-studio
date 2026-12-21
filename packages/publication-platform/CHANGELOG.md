@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- Added `init`, `doctor`, private connection rotation, `reindex` and the separate published Node handler.
+- Added durable version history, review previews, optional approval, scheduling, restoration and preflight checks for links and managed files.
+- Unified metadata parsing, eligibility checks, stable pagination, compact catalogs, and MCP document tools. Apply the new SQL schema before upgrading existing database stores.
+
 ## 0.4.0
 
 - Release qualification: patched workspace request parsing/upload dependencies and

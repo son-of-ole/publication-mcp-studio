@@ -1,6 +1,6 @@
 {
   "name": "workspace",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "license": "MIT",
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
@@ -20,10 +20,17 @@
     "verify:expo": "node scripts/verify-expo.mjs",
     "verify:database": "node scripts/verify-database.mjs",
     "verify:recovery": "node scripts/verify-recovery.mjs",
-    "verify:hosts": "node scripts/verify-hosts.mjs"
+    "verify:hosts": "node scripts/verify-hosts.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "stage:sdk": "pnpm build:sdk && node scripts/verify-sdk-release.mjs --stage",
+    "verify:production": "node scripts/verify-production.mjs",
+    "bundle:release": "node scripts/bundle-release.mjs"
   },
   "private": true,
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "miniflare": "5.20261216.0",
     "playwright": "1.66.1",
     "prettier": "^3.9.10",

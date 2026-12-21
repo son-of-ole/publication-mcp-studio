@@ -1,3 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+.next/
 .astro/
-public/publication-assets/
+cache/
 **/public/publication-assets/

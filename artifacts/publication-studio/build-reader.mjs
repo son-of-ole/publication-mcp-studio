@@ -1,7 +1,7 @@
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { readFile, writeFile, cp, chmod, rm } from 'node:fs/promises'
+import { readFile, writeFile, cp, chmod, rm, rename, rmdir } from 'node:fs/promises'
 import { socialCard } from './reader-assets.mjs'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('./', import.meta.url))
 const target = fileURLToPath(new URL('../../packages/publication-reader/', import.meta.url))
 const dist = join(target, 'dist')
 const publicDir = join(dist, 'public')
+await rm(dist, { recursive: true, force: true })
 const shared = {
   root,
   configFile: false,
@@ -24,6 +25,7 @@ await build({
   plugins: [tailwind()],
   build: {
     outDir: publicDir,
+    license: true,
     emptyOutDir: true,
     assetsDir: '',
     target: 'es2022',
@@ -35,6 +37,8 @@ const head = (
 ).join('')
 if (!head.includes('/publication-assets/')) throw new Error('Reader head is missing the browser assets.')
 await rm(join(publicDir, 'index.html'))
+await rename(join(publicDir, '.vite/license.md'), join(dist, 'BROWSER-NOTICES.md'))
+await rmdir(join(publicDir, '.vite'))
 await build({
   ...shared,
   plugins: [react()],
@@ -54,6 +58,8 @@ await build({
     rollupOptions: { output: { inlineDynamicImports: true } },
   },
 })
+await rename(join(dist, '.vite/license.md'), join(dist, 'SERVER-NOTICES.md'))
+await rmdir(join(dist, '.vite'))
 await cp(join(target, 'src'), dist, { recursive: true })
 await chmod(join(dist, 'assets.mjs'), 0o755)
 await cp(join(root, 'public/favicon.svg'), join(publicDir, 'favicon.svg'))

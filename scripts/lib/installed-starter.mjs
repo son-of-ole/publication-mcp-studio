@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { spawn, execFileSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
+import { join, basename } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -20,7 +20,7 @@ async function ports() {
   return available
 }
 
-export async function verifyStarter(root, tarballs) {
+export async function verifyStarter(root, tarballs, { useBootstrap = false } = {}) {
   const [engine, feed, web] = await ports()
   const cli = join(root, 'node_modules/@publication-mcp-studio/platform/dist/cli.js')
   const dir = join(root, 'test project')
@@ -37,25 +37,28 @@ export async function verifyStarter(root, tarballs) {
       timeout: 120_000,
       stdio: ['pipe', 'pipe', 'pipe'],
     })
+  const options = [
+    dir,
+    '--yes',
+    '--name',
+    'The Island Record',
+    '--engine-port',
+    String(engine),
+    '--feed-port',
+    String(feed),
+    '--web-port',
+    String(web),
+  ]
   const init = () =>
-    run(
-      process.execPath,
-      [
-        cli,
-        'init',
-        dir,
-        '--yes',
-        '--name',
-        'The Island Record',
-        '--engine-port',
-        String(engine),
-        '--feed-port',
-        String(feed),
-        '--web-port',
-        String(web),
-      ],
-      root,
-    )
+    useBootstrap
+      ? run('npm', ['run', 'create', '--', ...options], root)
+      : run(process.execPath, [cli, 'init', '--archives', root, ...options], root)
+  const sums = join(root, 'SHA256SUMS')
+  const valid = await readFile(sums)
+  await writeFile(sums, '')
+  assert.throws(init, /Checksum mismatch/)
+  await assert.rejects(stat(dir), { code: 'ENOENT' })
+  await writeFile(sums, valid)
   init()
   assert.throws(init, /new or empty directory/)
   const config = await readFile(join(dir, 'publication.config.mjs'), 'utf8')
@@ -65,14 +68,18 @@ export async function verifyStarter(root, tarballs) {
   assert.equal((await stat(join(dir, '.env.engine'))).mode & 0o777, 0o600)
   assert.equal(config.includes(secret), false)
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
+  const version = JSON.parse(
+    await readFile(join(root, 'node_modules/@publication-mcp-studio/platform/package.json'), 'utf8'),
+  ).version
   for (const key of Object.keys(pkg.dependencies)) {
-    const entry = tarballs.find((file) =>
-      file.includes('publication-mcp-studio-' + key.split('/').at(-1) + '-' + pkg.dependencies[key] + '.tgz'),
+    const entry = tarballs.find(
+      (file) => basename(file) === key.slice(1).replace('/', '-') + '-' + version + '.tgz',
     )
     assert.ok(entry, 'No archive for ' + key + '@' + pkg.dependencies[key])
-    pkg.dependencies[key] = 'file:' + entry
+    const filename = basename(entry)
+    assert.equal(pkg.dependencies[key], 'file:sdk/' + filename)
+    assert.deepEqual(await readFile(join(dir, 'sdk', filename)), await readFile(entry))
   }
-  await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2))
   run('npm', ['install', '--ignore-scripts', '--no-fund', '--no-audit'])
   const connect = () => run('npm', ['run', 'connect'])
   assert.doesNotMatch(connect(), /Bearer /)
@@ -160,7 +167,7 @@ export async function verifyStarter(root, tarballs) {
       .trim()
       .split('\n')
       .map((row) => JSON.parse(row))
-    assert.equal(replies[0].result.serverInfo.version, '1.0.0')
+    assert.equal(replies[0].result.serverInfo.version, version)
     const names = replies[1].result.tools.map((tool) => tool.name)
     assert.ok(names.includes('request_review') && !names.includes('publish_article'))
     const dryRun = run('npm', ['run', '--silent', 'reindex'])
