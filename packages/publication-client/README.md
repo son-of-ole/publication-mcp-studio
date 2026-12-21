@@ -19,7 +19,7 @@ if (first) {
 }
 ```
 
-Omit `origin` for same-origin browser requests. For Expo, pass your public website as `origin`. Use `resolveUrl(relativeLink, slug)` for managed images and links. `PublicationReaderError.status` identifies HTTP failures. For a direct server-side feed integration set `feedPath: ''`, `origin` to the feed and `siteUrl` to the public website for canonical links and Markdown. No engine authorization is needed.
+Omit `origin` for same-origin browser requests. For Expo, pass your public website as `origin`. Use `resolveUrl(relativeLink, slug)` for managed images and links. `PublicationReaderError.status` identifies HTTP failures. Missing articles report 404. A response with incomplete cards, malformed JSON or missing attachment fields reports 502 so a screen can show an error and retry. For a direct server-side feed integration set `feedPath: ''`, `origin` to the feed and `siteUrl` to the public website for canonical links and Markdown. No engine authorization is needed.
 
 ## Draft on a trusted server
 

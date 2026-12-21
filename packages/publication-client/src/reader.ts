@@ -87,8 +87,79 @@ function originOf(value: string | undefined) {
     throw new TypeError('Expected a public HTTP(S) origin without a path, query or credentials.')
   return url.origin
 }
+const validSlug = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)
+const strings = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string')
+const count = (value: number) => Number.isSafeInteger(value) && value >= 0
+const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+
+// Check the fields consumed by native views before returning a successful response.
+// A proxy serving stale or partial JSON should become a retryable reader error.
+function validCard(card: PublicationCard) {
+  return (
+    card &&
+    typeof card === 'object' &&
+    !('contentMarkdown' in card) &&
+    validSlug(card.slug) &&
+    typeof card.title === 'string' &&
+    Boolean(card.title.trim()) &&
+    typeof card.description === 'string' &&
+    typeof card.subtitle === 'string' &&
+    timestamp(card.publishedAt) &&
+    timestamp(card.updatedAt) &&
+    count(card.readingMinutes) &&
+    (card.image === undefined || typeof card.image === 'string') &&
+    (card.category === null || typeof card.category === 'string') &&
+    strings(card.authors) &&
+    strings(card.tags) &&
+    strings(card.collections) &&
+    typeof card.featured === 'boolean'
+  )
+}
+
+function validAttachment(file: PublicationAttachment) {
+  return (
+    file &&
+    typeof file === 'object' &&
+    typeof file.id === 'string' &&
+    typeof file.url === 'string' &&
+    typeof file.fileName === 'string' &&
+    typeof file.contentType === 'string' &&
+    (file.sizeBytes === null || count(file.sizeBytes)) &&
+    ['image', 'video', 'audio', 'document', 'other'].includes(file.kind) &&
+    typeof file.label === 'string' &&
+    typeof file.description === 'string' &&
+    (file.textContent === undefined || typeof file.textContent === 'string')
+  )
+}
+
+function validArticle(article: PublishedArticle, slug: string) {
+  return (
+    article?.status === 'published' &&
+    article.slug === slug &&
+    typeof article.id === 'string' &&
+    typeof article.title === 'string' &&
+    typeof article.contentMarkdown === 'string' &&
+    strings(article.tags) &&
+    (article.category === null || typeof article.category === 'string') &&
+    timestamp(article.createdAt) &&
+    timestamp(article.updatedAt) &&
+    Array.isArray(article.metadata?.attachments) &&
+    article.metadata.attachments.every(validAttachment) &&
+    (article.metadata.publishedAt === undefined || timestamp(article.metadata.publishedAt))
+  )
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    throw new PublicationReaderError(502, 'Expected valid JSON from the publication service.')
+  }
+}
+
 function slugPath(slug: string) {
-  if (!/^[a-zA-Z0-9_-]+$/.test(slug)) throw new TypeError('Invalid publication slug.')
+  if (!validSlug(slug)) throw new TypeError('Invalid publication slug.')
   return '/publications/' + encodeURIComponent(slug)
 }
 function catalogSearch(query: PublicationCatalogQuery) {
@@ -157,13 +228,16 @@ export function createPublicationReader(options: PublicationReaderOptions = {}) 
     },
     async listArticles(query: PublicationCatalogQuery = {}): Promise<PublicationCatalog> {
       const res = await get(origin + path + '/articles' + catalogSearch(query), query.signal)
-      const result = (await res.json()) as PublicationCatalog
+      const result = await readJson<PublicationCatalog>(res)
       if (
         !Array.isArray(result?.articles) ||
-        !Number.isInteger(result.total) ||
-        !Number.isInteger(result.limit) ||
-        !Number.isInteger(result.offset) ||
-        result.articles.some((card) => !card.slug || !card.title || 'contentMarkdown' in card)
+        !count(result.total) ||
+        !count(result.limit) ||
+        !count(result.offset) ||
+        !strings(result.tags) ||
+        !strings(result.collections) ||
+        !strings(result.categories) ||
+        !result.articles.every(validCard)
       )
         throw new PublicationReaderError(502, 'Expected the published catalog. Check the feed version.')
       return result
@@ -174,13 +248,8 @@ export function createPublicationReader(options: PublicationReaderOptions = {}) 
     ): Promise<{ article: PublishedArticle; card: PublicationCard }> {
       slugPath(slug)
       const res = await get(origin + path + '/articles/' + encodeURIComponent(slug), init.signal)
-      const result = (await res.json()) as { article: PublishedArticle; card: PublicationCard }
-      if (
-        result?.article?.status !== 'published' ||
-        result.article.slug !== slug ||
-        typeof result.article.contentMarkdown !== 'string' ||
-        result.card?.slug !== slug
-      )
+      const result = await readJson<{ article: PublishedArticle; card: PublicationCard }>(res)
+      if (!validArticle(result?.article, slug) || !validCard(result.card) || result.card.slug !== slug)
         throw new PublicationReaderError(502, 'Expected a published article matching this slug.')
       return result
     },

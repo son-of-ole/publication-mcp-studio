@@ -16,7 +16,7 @@ The 1.0.0 workspace was exercised on macOS with Node.js 24.24.0 and pnpm 10.13.1
 
 | Area | What was exercised |
 | --- | --- |
-| Workspace | Production builds, type checks and 118 tests across the four packages, reference API and website |
+| Workspace | Production builds, type checks and 119 tests across the four packages, reference API and website |
 | SDKs | All four packed exports and declarations, clean TypeScript consumer, CLI, writer and publisher rotation, stdio, REST, MCP, managed files, private revisions and withdrawal |
 | Private workflow | Browser previews, source comparison, feedback and invalidation. Compiled services recovered an approved schedule after a restart, published the exact reviewed edition once and withdrew it. A loopback SMTP receiver captured four notifications |
 | Data | PostgreSQL 17.12, Neon adapter with local media, Supabase SDK through PostgREST 16.8 with local storage fixtures. Both adapters delivered 50 records sharing a timestamp across five pages, rolled back a failed history insert and passed concurrent scheduling, revision and withdrawal checks |

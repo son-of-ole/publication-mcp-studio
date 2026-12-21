@@ -1534,7 +1534,7 @@ components:
         metadata: {type: [object, 'null']}
     Attachment:
       type: object
-      required: [id, url, fileName, contentType, kind, label, description]
+      required: [id, url, fileName, contentType, sizeBytes, kind, label, description]
       properties:
         id: {type: string}
         url: {type: string}

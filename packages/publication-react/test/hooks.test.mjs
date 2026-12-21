@@ -17,6 +17,30 @@ test('public hooks cancel stale loads, clear withdrawn content and support refre
     delete globalThis.document
     delete globalThis.IS_REACT_ACT_ENVIRONMENT
   })
+  const result = (slug) => {
+    const date = '2026-01-01T00:00:00Z'
+    const shared = { slug, title: 'Title', category: null, tags: [], updatedAt: date }
+    return Response.json({
+      article: {
+        ...shared,
+        id: slug,
+        createdAt: date,
+        metadata: { attachments: [] },
+        status: 'published',
+        contentMarkdown: 'Text',
+      },
+      card: {
+        ...shared,
+        subtitle: '',
+        description: '',
+        publishedAt: date,
+        readingMinutes: 1,
+        authors: [],
+        collections: [],
+        featured: false,
+      },
+    })
+  }
   let latest,
     oldSignal,
     resolveOld,
@@ -33,11 +57,17 @@ test('public hooks cancel stale loads, clear withdrawn content and support refre
       if (slug.endsWith('.md'))
         return new Response('## Hello', { headers: { 'content-type': 'text/markdown' } })
       if (slug.startsWith('articles'))
-        return Response.json({ articles: [], offset: 0, total: 0, count: 0, limit: 12 })
-      return Response.json({
-        article: { slug, status: 'published', contentMarkdown: 'Text' },
-        card: { slug },
-      })
+        return Response.json({
+          articles: [],
+          offset: 0,
+          total: 0,
+          count: 0,
+          limit: 12,
+          tags: [],
+          categories: [],
+          collections: [],
+        })
+      return result(slug)
     },
   }
   function Reader({ slug, enabled = true }) {
@@ -49,14 +79,7 @@ test('public hooks cancel stale loads, clear withdrawn content and support refre
   assert.equal(latest.isLoading, true)
   await render('second')
   assert.ok(oldSignal.aborted)
-  await act(async () =>
-    resolveOld(
-      Response.json({
-        article: { slug: 'first', status: 'published', contentMarkdown: 'first' },
-        card: { slug: 'first' },
-      }),
-    ),
-  )
+  await act(async () => resolveOld(result('first')))
   assert.equal(latest.data.article.slug, 'second')
   withdrawn = true
   await act(() => latest.refetch())

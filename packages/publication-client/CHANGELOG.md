@@ -2,7 +2,7 @@
 
 ## 1.0.0
 
-- Added the tokenless `/reader` entry for catalogs, full editions, Markdown and canonical links.
+- Added the tokenless `/reader` entry for catalogs, full editions, Markdown and canonical links. Incomplete public responses return a reader error before rendering.
 - Added typed preparation, first-publication digests, private reviews, decisions, scheduling, version restore and verifier results.
 - List queries support combined tag filters and opaque cursors. Destructured client methods retain their configuration.
 
